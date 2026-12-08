@@ -171,7 +171,8 @@ textarea.note:focus { border-color: #bdb2a0; outline: none; }
   .bar { flex-basis: 110px; }
 }
 
-.filters { overflow: hidden; }
+.filters { overflow: hidden; grid-template-columns: minmax(0, 1fr); }
+.filters > * { min-width: 0; }
 .frow > * { min-width: 0; max-width: 100%; }
 @media (max-width: 640px) {
   .filters input[type=search] { flex-basis: 100%; }
