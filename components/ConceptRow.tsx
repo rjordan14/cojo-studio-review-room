@@ -1,0 +1,38 @@
+import Link from "next/link";
+import { REACTIONS, type Concept } from "@/lib/concepts";
+import { nameOf, type Reviewer } from "@/lib/reviewers";
+
+export default function ConceptRow({ c, me }: { c: Concept; me: Reviewer }) {
+  const marks = c.feedback
+    .filter((f) => f.reaction)
+    .map((f) => ({ who: f.reviewer === me.email ? "You" : nameOf(f.reviewer), r: REACTIONS.find((x) => x.key === f.reaction)! }));
+  const comments = c.feedback.filter((f) => f.comment.trim()).length;
+  return (
+    <Link className="row" href={`/concept/${c.public_id}`}>
+      <div>
+        <h4>{c.title}</h4>
+        <p>{c.logline}</p>
+        <div className="card-meta" style={{ margin: "8px 0 0" }}>
+          <span className="mono">{c.public_id}</span>
+          {c.category && <span>· {c.category}</span>}
+          {c.bold_swing && <span className="tag bold">Bold Swing</span>}
+          {c.ip_backed && <span className="tag ip">IP &amp; Audience</span>}
+          {c.completeness === "summary" && <span className="tag summary">Summary record</span>}
+          {comments > 0 && <span>· 💬 {comments}</span>}
+        </div>
+      </div>
+      <div className="rxs" aria-label="Reactions">
+        {marks.length === 0 ? (
+          <small>Not reviewed</small>
+        ) : (
+          marks.map((m) => (
+            <div key={m.who} title={`${m.who}: ${m.r.label}`}>
+              {m.r.emoji}
+              <small>{m.who}</small>
+            </div>
+          ))
+        )}
+      </div>
+    </Link>
+  );
+}

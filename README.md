@@ -1,0 +1,57 @@
+# CoJo Studio Review Room
+
+A private web app where Ryan and Todd read CoJo Studio's daily unscripted concepts, react to each one, and leave written feedback. The AI partners (Claude and ChatGPT) read that feedback before generating new concepts.
+
+Owner: Ryan Jordan (rjordan14@gmail.com). Built and maintained by Claude.
+
+## What it does
+
+- **Today's Ideas** (`/`): today's concepts (Central time) in a mixed, unranked order, with your review progress.
+- **A specific day** (`/day/YYYY-MM-DD`): the page the daily email links to.
+- **Idea Vault** (`/vault`): every concept since November 24, 2026. Search, date ranges, reaction filters (mine, the other reviewer's, both, either, unreviewed, reactions that differ, has comments), category, Bold Swing and IP & Audience-Backed filters, and five sort orders. Filters combine.
+- **Shortlist** (`/shortlist`): views built from reactions (both love, either loves, both intrigued, needs work but has potential, wild, most discussed). It never ranks ideas, changes the Master Slate Tracker or advances anything.
+- **Feedback**: five reactions (❤️ Love it, 👀 Intrigued, 🛠️ Needs work, ❌ Pass, 🤯 Wild) plus an optional written note under every concept. Saves automatically. The other reviewer's feedback stays hidden until you react or comment (or choose to reveal it).
+- **Authorship is hidden** during review. Reviewers see a neutral ID (`CJ-YYMMDD-XXXX`). Which AI wrote a concept is kept server-side for provenance and appears only in the backup export and the AI feedback API.
+
+## Stack
+
+- Next.js (App Router) on Vercel, project `cojo-studio`.
+- Postgres on Neon (connected through the Vercel Storage integration, which sets `DATABASE_URL`).
+- Auth.js with Google sign-in. Only emails listed in `REVIEWERS` can sign in. Sessions are signed JWT cookies.
+- No browser-local storage for data. All feedback is server-side.
+
+## Environment variables
+
+See `.env.example`. Set them in Vercel → Project → Settings → Environment Variables. Never commit real values.
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | Neon Postgres connection string (set automatically by the Neon integration). |
+| `AUTH_SECRET` | Random 32+ character string that signs sessions. |
+| `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET` | Google OAuth client for sign-in. |
+| `REVIEWERS` | `email:Name` pairs, comma separated. Default: Ryan and Todd. |
+| `PUBLISH_TOKEN` | Bearer token for `POST /api/publish` (adding concepts). |
+| `FEEDBACK_TOKEN` | Bearer token for `GET /api/feedback` and `GET /api/export` (AI partners, backups). |
+| `E2E_TEST_SECRET` | Only while running automated tests. Enables two test reviewer accounts. Remove after testing. |
+
+## Docs
+
+- `docs/PUBLISHING.md`: how daily concepts get into the app.
+- `docs/AI_FEEDBACK.md`: how the AI partners read human feedback.
+- `docs/OPERATIONS.md`: setup, deploys, backups, testing, costs.
+- `docs/reconciliation.md`: the historical import report.
+
+## Local development
+
+```
+npm install
+DATABASE_URL=postgres://user@localhost:5432/reviewroom npm run migrate
+npm run dev
+```
+
+## Data safety
+
+- The schema migration only creates things that are missing. It never drops or rewrites data.
+- Publishing upserts concepts by stable ID and never touches feedback.
+- Every feedback change is also appended to `feedback_history`.
+- `GET /api/export` downloads a full JSON backup.

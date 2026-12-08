@@ -1,0 +1,141 @@
+// End-to-end checks against a running Review Room (local or production).
+//
+//   REVIEW_ROOM_URL=... E2E_TEST_SECRET=... FEEDBACK_TOKEN=... node scripts/e2e.mjs
+//
+// Signs in as the two built-in test reviewers (only possible while
+// E2E_TEST_SECRET is set on the server), exercises feedback, isolation,
+// visibility, filters and the shortlist, then deletes the test feedback it
+// created (via the cleanup flag on the server-side test endpoint is NOT used;
+// cleanup is by clearing the reactions/comments it set).
+const base = (process.env.REVIEW_ROOM_URL || "").replace(/\/$/, "");
+const secret = process.env.E2E_TEST_SECRET;
+const fbToken = process.env.FEEDBACK_TOKEN;
+if (!base || !secret) throw new Error("REVIEW_ROOM_URL and E2E_TEST_SECRET required");
+
+let failures = 0;
+const ok = (cond, msg) => {
+  console.log(`${cond ? "PASS" : "FAIL"}  ${msg}`);
+  if (!cond) failures++;
+};
+
+class Jar {
+  constructor() { this.c = new Map(); }
+  take(res) {
+    for (const h of res.headers.getSetCookie?.() || []) {
+      const [kv] = h.split(";");
+      const i = kv.indexOf("=");
+      this.c.set(kv.slice(0, i), kv.slice(i + 1));
+    }
+  }
+  header() { return [...this.c].map(([k, v]) => `${k}=${v}`).join("; "); }
+}
+
+async function req(jar, path, opts = {}) {
+  const res = await fetch(base + path, {
+    redirect: "manual",
+    ...opts,
+    headers: { ...(opts.headers || {}), cookie: jar.header() },
+  });
+  jar.take(res);
+  return res;
+}
+
+async function login(email) {
+  const jar = new Jar();
+  const csrf = await (await req(jar, "/api/auth/csrf")).json();
+  const body = new URLSearchParams({ csrfToken: csrf.csrfToken, email, secret, callbackUrl: "/" });
+  await req(jar, "/api/auth/callback/test", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body,
+  });
+  const s = await (await req(jar, "/api/auth/session")).json();
+  ok(s?.user?.email === email, `sign-in as ${email}`);
+  return jar;
+}
+
+const save = (jar, body) =>
+  req(jar, "/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+// --- Unauthenticated access is refused ---
+const anon = new Jar();
+for (const p of ["/", "/vault", "/shortlist", "/day/2026-12-02"]) {
+  const r = await req(anon, p);
+  ok(r.status >= 300 && r.status < 400 && (r.headers.get("location") || "").includes("/signin"), `anonymous ${p} redirects to sign-in`);
+}
+ok((await req(anon, "/api/feedback")).status === 401, "anonymous feedback API refused");
+ok((await req(anon, "/api/export")).status === 401, "anonymous export refused");
+ok((await save(anon, { conceptId: "x", reaction: "love" })).status === 401, "anonymous feedback write refused");
+const bad = new Jar();
+const csrf = await (await req(bad, "/api/auth/csrf")).json();
+await req(bad, "/api/auth/callback/test", {
+  method: "POST",
+  headers: { "content-type": "application/x-www-form-urlencoded" },
+  body: new URLSearchParams({ csrfToken: csrf.csrfToken, email: "test-a@review-room.invalid", secret: "wrong-secret-wrong-secret", callbackUrl: "/" }),
+});
+ok(!(await (await req(bad, "/api/auth/session")).json())?.user, "wrong test secret cannot sign in");
+
+// --- Two reviewers ---
+const A = await login("test-a@review-room.invalid");
+const B = await login("test-b@review-room.invalid");
+
+const text = async (jar, p) => (await (await req(jar, p)).text()).replace(/\\"/g, '"');
+const page = await text(A, "/day/2026-12-02");
+const ids = [...page.matchAll(/"conceptId":"([^"]+)"/g)].map((m) => m[1]);
+const uniq = [...new Set(ids)];
+ok(uniq.length === 10, `Dec 2 shows 10 concepts (got ${uniq.length})`);
+ok(!/claude-20|"CG-|"D12\d\d-|"author"/.test(page), "no authorship hints (internal IDs, author) in page payload");
+ok(!page.includes('"author"'), "author field not in page payload");
+const [c1, c2, c3] = uniq;
+
+ok((await save(A, { conceptId: c1, reaction: "love", comment: "E2E test note from A" })).ok, "A saves love + comment");
+ok((await save(B, { conceptId: c1, reaction: "pass" })).ok, "B saves pass on same concept");
+ok((await save(A, { conceptId: c2, reaction: "love" })).ok, "A loves concept 2");
+ok((await save(B, { conceptId: c2, reaction: "love" })).ok, "B loves concept 2");
+ok((await save(B, { conceptId: c3, comment: "Comment only, no emoji" })).ok, "B saves a comment without a reaction");
+// Attempt to write as someone else: the body field must be ignored.
+await save(B, { conceptId: c1, reaction: "wild", reviewer: "test-a@review-room.invalid" });
+const pA = await text(A, "/day/2026-12-02");
+ok(pA.includes("E2E test note from A"), "A's note persists after reload");
+ok(/"reaction":"love","comment":"E2E test note from A"/.test(pA), "A's reaction is still love (B could not overwrite it)");
+ok(pA.includes('"name":"Test B","reaction":"wild"'), "B's own reaction changed to wild; A sees it");
+ok(pA.includes("Comment only, no emoji"), "A can see B's comment");
+
+// Change and clear
+ok((await save(A, { conceptId: c1, reaction: "intrigued" })).ok, "A changes reaction");
+const pA2 = await text(A, "/day/2026-12-02");
+ok(/"reaction":"intrigued","comment":"E2E test note from A"/.test(pA2), "changing the reaction keeps the comment");
+
+// Vault filters
+const count = async (jar, qs) => {
+  const t = await text(jar, `/vault?${qs}`);
+  const m = t.match(/(\d+)(?:<!-- -->)? matching concept/);
+  return m ? Number(m[1]) : NaN;
+};
+ok((await count(A, "who=both&reaction=love")) === 1, "filter: both love = 1");
+ok((await count(A, "who=either&reaction=love")) === 1, "filter: either love = 1");
+ok((await count(A, "who=other&reaction=wild")) === 1, "filter: other's wild = 1");
+ok((await count(A, "diff=1")) === 1, "filter: reactions differ = 1");
+ok((await count(A, "comments=1")) === 2, "filter: has written feedback = 2");
+ok((await count(A, "who=me&reaction=love&from=2026-12-02&to=2026-12-02")) === 1, "filter: my love on Dec 2 = 1");
+ok((await count(A, "who=other&reaction=love&who2=x&reaction2=y")) === 1, "filter: other's love = 1");
+ok((await count(A, "who=me&reaction=unreviewed&from=2026-12-02&to=2026-12-02")) === 8, "filter: my unreviewed on Dec 2 = 8");
+ok((await count(A, "q=casket")) >= 1, "search finds text inside the full concept");
+ok((await count(A, "bold=1")) >= 10, "Bold Swing filter");
+ok((await count(A, "ip=1")) >= 2, "IP & Audience filter");
+const sl = await (await req(A, "/shortlist")).text();
+ok(sl.includes(">Both love it<"), "shortlist renders");
+
+// AI feedback API excludes test accounts
+if (fbToken) {
+  const r = await fetch(base + "/api/feedback", { headers: { authorization: `Bearer ${fbToken}` } });
+  const j = await r.json();
+  ok(r.ok && !JSON.stringify(j).includes("review-room.invalid"), "AI feedback API works and excludes test reviewers");
+}
+
+// Cleanup: clear everything the test reviewers set.
+for (const [jar, c] of [[A, c1], [A, c2], [B, c1], [B, c2], [B, c3]]) await save(jar, { conceptId: c, reaction: null, comment: "" });
+ok((await count(A, "comments=1")) === 0, "cleanup cleared test comments");
+
+console.log(failures ? `\n${failures} FAILED` : "\nALL PASSED");
+process.exit(failures ? 1 : 0);

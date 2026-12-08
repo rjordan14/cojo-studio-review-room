@@ -1,0 +1,79 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { q } from "@/lib/db";
+import { currentReviewer, bearerOk } from "@/lib/session";
+import { REACTION_KEYS } from "@/lib/concepts";
+import { nameOf, reviewers } from "@/lib/reviewers";
+
+export const dynamic = "force-dynamic";
+
+const SaveSchema = z.object({
+  conceptId: z.string().regex(/^CJ-\d{6}-[0-9A-F]{4}$/), // public ID
+  // undefined = leave unchanged, null = clear
+  reaction: z.enum(REACTION_KEYS as [string, ...string[]]).nullable().optional(),
+  comment: z.string().max(20000).optional(),
+});
+
+// POST: the signed-in reviewer saves their own feedback. The reviewer is
+// always taken from the session, never from the request body, so one person
+// can never write another person's feedback.
+export async function POST(req: Request) {
+  const me = await currentReviewer();
+  if (!me) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return NextResponse.json({ error: "invalid json" }, { status: 400 });
+  }
+  const parsed = SaveSchema.safeParse(body);
+  if (!parsed.success) return NextResponse.json({ error: "invalid input" }, { status: 400 });
+  const { conceptId, reaction, comment } = parsed.data;
+
+  // The browser only ever knows the neutral public ID.
+  const found = await q<{ id: string }>(`SELECT id FROM concepts WHERE public_id = $1`, [conceptId]);
+  if (!found.length) return NextResponse.json({ error: "unknown concept" }, { status: 404 });
+  const internalId = found[0].id;
+
+  const rows = await q<{ reaction: string | null; comment: string; updated_at: string }>(
+    `INSERT INTO feedback (concept_id, reviewer, reaction, comment)
+     VALUES ($1, $2, $3, COALESCE($4, ''))
+     ON CONFLICT (concept_id, reviewer) DO UPDATE SET
+       reaction = CASE WHEN $5 THEN EXCLUDED.reaction ELSE feedback.reaction END,
+       comment  = CASE WHEN $6 THEN EXCLUDED.comment ELSE feedback.comment END,
+       updated_at = now()
+     RETURNING reaction, comment, updated_at`,
+    [internalId, me.email, reaction ?? null, comment ?? null, reaction !== undefined, comment !== undefined],
+  );
+  const saved = rows[0];
+  await q(
+    `INSERT INTO feedback_history (concept_id, reviewer, reaction, comment) VALUES ($1, $2, $3, $4)`,
+    [internalId, me.email, saved.reaction, saved.comment],
+  );
+  return NextResponse.json({ ok: true, feedback: saved });
+}
+
+// GET: structured human feedback for the AI partners.
+// Authorization: Bearer <FEEDBACK_TOKEN>. Optional ?since=ISO-timestamp.
+// Test-account feedback is never included.
+export async function GET(req: Request) {
+  if (!bearerOk(req, "FEEDBACK_TOKEN")) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const since = new URL(req.url).searchParams.get("since");
+  const real = reviewers().filter((r) => !r.test).map((r) => r.email);
+  const rows = await q<Record<string, unknown>>(
+    `SELECT c.id AS concept_id, c.public_id, c.ads_id, c.title, to_char(c.concept_date,'YYYY-MM-DD') AS concept_date,
+            c.category, c.bold_swing, c.ip_backed, c.author,
+            f.reviewer, f.reaction, f.comment, f.created_at, f.updated_at
+     FROM feedback f JOIN concepts c ON c.id = f.concept_id
+     WHERE f.reviewer = ANY($1) AND (f.reaction IS NOT NULL OR f.comment <> '')
+       AND ($2::timestamptz IS NULL OR f.updated_at >= $2::timestamptz)
+     ORDER BY f.updated_at DESC`,
+    [real, since && !isNaN(Date.parse(since)) ? since : null],
+  );
+  return NextResponse.json({
+    generated_at: new Date().toISOString(),
+    note: "Human feedback is evidence about Ryan's and Todd's taste, not audience data. Unreviewed concepts are not rejections.",
+    count: rows.length,
+    feedback: rows.map((r) => ({ ...r, reviewer_name: nameOf(String(r.reviewer)) })),
+  });
+}

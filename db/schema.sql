@@ -1,0 +1,66 @@
+-- CoJo Studio Review Room schema. Every statement is idempotent: the
+-- migration runs on every deploy and never drops or rewrites data.
+
+CREATE TABLE IF NOT EXISTS concepts (
+  id             text PRIMARY KEY,           -- internal stable ID (e.g. claude-2026-12-02-A, D1203-01, ADS-0014)
+  public_id      text NOT NULL UNIQUE,       -- neutral ID shown to reviewers (CJ-YYMMDD-XXXX)
+  concept_date   date NOT NULL,              -- original briefing date
+  author         text NOT NULL,              -- 'claude' | 'chatgpt' (never shown during review)
+  title          text NOT NULL,
+  category       text NOT NULL DEFAULT '',
+  logline        text NOT NULL DEFAULT '',
+  body_md        text NOT NULL,              -- complete original concept text
+  sections       jsonb NOT NULL DEFAULT '{}',
+  bold_swing     boolean NOT NULL DEFAULT false,
+  ip_backed      boolean NOT NULL DEFAULT false,
+  ads_id         text,
+  legacy_id      text,
+  review_labels  jsonb NOT NULL DEFAULT '[]',
+  completeness   text NOT NULL DEFAULT 'full',  -- 'full' | 'summary'
+  sources        jsonb NOT NULL DEFAULT '[]',
+  meta           jsonb NOT NULL DEFAULT '{}',
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  updated_at     timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS concepts_date_idx ON concepts (concept_date);
+
+ALTER TABLE concepts ADD COLUMN IF NOT EXISTS search tsvector
+  GENERATED ALWAYS AS (
+    setweight(to_tsvector('english', coalesce(title, '')), 'A') ||
+    setweight(to_tsvector('english', coalesce(logline, '') || ' ' || coalesce(category, '')), 'B') ||
+    setweight(to_tsvector('english', coalesce(body_md, '')), 'C')
+  ) STORED;
+CREATE INDEX IF NOT EXISTS concepts_search_idx ON concepts USING gin (search);
+
+CREATE TABLE IF NOT EXISTS feedback (
+  concept_id  text NOT NULL REFERENCES concepts(id) ON DELETE RESTRICT,
+  reviewer    text NOT NULL,                 -- authenticated email, lower case
+  reaction    text CHECK (reaction IN ('love','intrigued','needs_work','pass','wild')),
+  comment     text NOT NULL DEFAULT '',
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (concept_id, reviewer)
+);
+CREATE INDEX IF NOT EXISTS feedback_reviewer_idx ON feedback (reviewer);
+
+-- Every change to feedback is also appended here, so nothing a reviewer
+-- wrote can be lost by a later edit.
+CREATE TABLE IF NOT EXISTS feedback_history (
+  id          bigserial PRIMARY KEY,
+  concept_id  text NOT NULL,
+  reviewer    text NOT NULL,
+  reaction    text,
+  comment     text NOT NULL DEFAULT '',
+  changed_at  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS publish_log (
+  id          bigserial PRIMARY KEY,
+  published_at timestamptz NOT NULL DEFAULT now(),
+  publisher   text NOT NULL,
+  batch_label text NOT NULL DEFAULT '',
+  inserted    integer NOT NULL DEFAULT 0,
+  updated     integer NOT NULL DEFAULT 0,
+  unchanged   integer NOT NULL DEFAULT 0
+);
