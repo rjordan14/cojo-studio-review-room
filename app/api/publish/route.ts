@@ -51,6 +51,16 @@ export async function POST(req: Request) {
   let inserted = 0, updated = 0, unchanged = 0;
   const results: { id: string; public_id: string; status: string }[] = [];
   for (const c of parsed.data.concepts) {
+    // Safety net against duplicates: if this author already has a concept with
+    // the same title on the same day under a different id (for example, a
+    // relay that numbered a batch differently), update that one instead.
+    const same = await q<{ id: string }>(
+      `SELECT id FROM concepts WHERE concept_date = $1 AND author = $2
+         AND lower(regexp_replace(title, '[^a-zA-Z0-9]+', '', 'g')) = lower(regexp_replace($3, '[^a-zA-Z0-9]+', '', 'g'))
+         AND id <> $4 LIMIT 1`,
+      [c.date, c.author, c.title, c.id],
+    );
+    if (same.length) c.id = same[0].id;
     const pid = publicId(c.id, c.date);
     const meta = { merge_note: (c as Record<string, unknown>).merge_note ?? null, tracker_status: (c as Record<string, unknown>).tracker_status ?? null };
     const rows = await q<{ status: string }>(
