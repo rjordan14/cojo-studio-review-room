@@ -13,14 +13,14 @@ export function myFeedback(c: Concept, me: Reviewer) {
 }
 export function isReviewed(c: Concept, me: Reviewer) {
   const f = myFeedback(c, me);
-  return !!f && (!!f.reaction || f.comment.trim().length > 0);
+  return !!f && ((f.reactions?.length ?? 0) > 0 || f.comment.trim().length > 0);
 }
 
 export default function ConceptCard({ c, me, open = false, showDate = false }: { c: Concept; me: Reviewer; open?: boolean; showDate?: boolean }) {
   const mine = myFeedback(c, me);
   const others = peersOf(me).map((p) => {
     const f = c.feedback.find((x) => x.reviewer === p.email);
-    return { name: nameOf(p.email), reaction: f?.reaction ?? null, comment: f?.comment ?? "" };
+    return { name: nameOf(p.email), reactions: f?.reactions ?? [], comment: f?.comment ?? "" };
   });
   const reviewed = isReviewed(c, me);
   return (
@@ -44,7 +44,7 @@ export default function ConceptCard({ c, me, open = false, showDate = false }: {
       <FeedbackPanel
         conceptId={c.public_id}
         title={c.title}
-        initial={{ reaction: mine?.reaction ?? null, comment: mine?.comment ?? "" }}
+        initial={{ reactions: mine?.reactions ?? [], comment: mine?.comment ?? "" }}
         others={others}
       />
     </article>

@@ -65,7 +65,7 @@ for (const p of ["/", "/vault", "/shortlist", "/day/2026-12-02"]) {
 }
 ok((await req(anon, "/api/feedback")).status === 401, "anonymous feedback API refused");
 ok((await req(anon, "/api/export")).status === 401, "anonymous export refused");
-ok((await save(anon, { conceptId: "x", reaction: "love" })).status === 401, "anonymous feedback write refused");
+ok((await save(anon, { conceptId: "x", reactions: ["love"] })).status === 401, "anonymous feedback write refused");
 const bad = new Jar();
 const csrf = await (await req(bad, "/api/auth/csrf")).json();
 await req(bad, "/api/auth/callback/test", {
@@ -90,23 +90,28 @@ ok(!/\bD1203-\d\d|\bDec3-[A-E]\b|claude-20/.test(p3), "no authorship labels in D
 ok(!page.includes('"author"'), "author field not in page payload");
 const [c1, c2, c3] = uniq;
 
-ok((await save(A, { conceptId: c1, reaction: "love", comment: "E2E test note from A" })).ok, "A saves love + comment");
-ok((await save(B, { conceptId: c1, reaction: "pass" })).ok, "B saves pass on same concept");
-ok((await save(A, { conceptId: c2, reaction: "love" })).ok, "A loves concept 2");
-ok((await save(B, { conceptId: c2, reaction: "love" })).ok, "B loves concept 2");
+ok((await save(A, { conceptId: c1, reactions: ["love"], comment: "E2E test note from A" })).ok, "A saves love + comment");
+ok((await save(B, { conceptId: c1, reactions: ["pass"] })).ok, "B saves pass on same concept");
+ok((await save(A, { conceptId: c2, reactions: ["love"] })).ok, "A loves concept 2");
+ok((await save(B, { conceptId: c2, reactions: ["love"] })).ok, "B loves concept 2");
 ok((await save(B, { conceptId: c3, comment: "Comment only, no emoji" })).ok, "B saves a comment without a reaction");
 // Attempt to write as someone else: the body field must be ignored.
-await save(B, { conceptId: c1, reaction: "wild", reviewer: "test-a@review-room.invalid" });
+await save(B, { conceptId: c1, reactions: ["wild"], reviewer: "test-a@review-room.invalid" });
 const pA = await text(A, "/day/2026-12-02");
 ok(pA.includes("E2E test note from A"), "A's note persists after reload");
-ok(/"reaction":"love","comment":"E2E test note from A"/.test(pA), "A's reaction is still love (B could not overwrite it)");
-ok(pA.includes('"name":"Test B","reaction":"wild"'), "B's own reaction changed to wild; A sees it");
+ok(/"reactions":\["love"\],"comment":"E2E test note from A"/.test(pA), "A's reaction is still love (B could not overwrite it)");
+ok(pA.includes('"name":"Test B","reactions":["wild"]'), "B's own reaction changed to wild; A sees it");
 ok(pA.includes("Comment only, no emoji"), "A can see B's comment");
 
 // Change and clear
-ok((await save(A, { conceptId: c1, reaction: "intrigued" })).ok, "A changes reaction");
+ok((await save(A, { conceptId: c1, reactions: ["intrigued"] })).ok, "A changes reaction");
 const pA2 = await text(A, "/day/2026-12-02");
-ok(/"reaction":"intrigued","comment":"E2E test note from A"/.test(pA2), "changing the reaction keeps the comment");
+ok(/"reactions":\["intrigued"\],"comment":"E2E test note from A"/.test(pA2), "changing the reaction keeps the comment");
+
+// Several reactions at once
+ok((await save(A, { conceptId: c2, reactions: ["love", "wild"] })).ok, "A picks two reactions on concept 2");
+const pA3 = await text(A, "/day/2026-12-02");
+ok(pA3.includes('"reactions":["love","wild"]'), "both reactions persist");
 
 // Vault filters
 const count = async (jar, qs) => {
@@ -117,7 +122,8 @@ const count = async (jar, qs) => {
 ok((await count(A, "who=both&reaction=love")) === 1, "filter: both love = 1");
 ok((await count(A, "who=either&reaction=love")) === 1, "filter: either love = 1");
 ok((await count(A, "who=other&reaction=wild")) === 1, "filter: other's wild = 1");
-ok((await count(A, "diff=1")) === 1, "filter: reactions differ = 1");
+ok((await count(A, "who=me&reaction=wild")) === 1, "filter: my wild (second reaction) = 1");
+ok((await count(A, "diff=1")) === 2, "filter: reactions differ = 2 (pass vs intrigued; love+wild vs love)");
 ok((await count(A, "comments=1")) === 2, "filter: has written feedback = 2");
 ok((await count(A, "who=me&reaction=love&from=2026-12-02&to=2026-12-02")) === 1, "filter: my love on Dec 2 = 1");
 ok((await count(A, "who=other&reaction=love&who2=x&reaction2=y")) === 1, "filter: other's love = 1");
@@ -136,7 +142,7 @@ if (fbToken) {
 }
 
 // Cleanup: clear everything the test reviewers set.
-for (const [jar, c] of [[A, c1], [A, c2], [B, c1], [B, c2], [B, c3]]) await save(jar, { conceptId: c, reaction: null, comment: "" });
+for (const [jar, c] of [[A, c1], [A, c2], [B, c1], [B, c2], [B, c3]]) await save(jar, { conceptId: c, reactions: [], comment: "" });
 ok((await count(A, "comments=1")) === 0, "cleanup cleared test comments");
 
 console.log(failures ? `\n${failures} FAILED` : "\nALL PASSED");

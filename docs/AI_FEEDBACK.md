@@ -28,7 +28,7 @@ Response:
       "author": "claude",
       "reviewer": "rjordan14@gmail.com",
       "reviewer_name": "Ryan",
-      "reaction": "love",
+      "reactions": ["love", "wild"],
       "comment": "…exact words…",
       "created_at": "…",
       "updated_at": "…"
@@ -37,7 +37,7 @@ Response:
 }
 ```
 
-`reaction` is one of `love`, `intrigued`, `needs_work`, `pass`, `wild`, or `null` (comment only). Only real reviewers are included; test accounts never are.
+`reactions` lists every reaction the reviewer picked (they can pick several): `love`, `intrigued`, `needs_work`, `pass`, `wild`. An empty list means a comment only. Only real reviewers are included; test accounts never are.
 
 ## How to use it
 

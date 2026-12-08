@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 
 const SaveSchema = z.object({
   conceptId: z.string().regex(/^CJ-\d{6}-[0-9A-F]{4}$/), // public ID
-  // undefined = leave unchanged, null = clear
-  reaction: z.enum(REACTION_KEYS as [string, ...string[]]).nullable().optional(),
+  // undefined = leave unchanged, [] = clear. A reviewer may pick several.
+  reactions: z.array(z.enum(REACTION_KEYS as [string, ...string[]])).max(5).optional(),
   comment: z.string().max(20000).optional(),
 });
 
@@ -28,27 +28,30 @@ export async function POST(req: Request) {
   }
   const parsed = SaveSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "invalid input" }, { status: 400 });
-  const { conceptId, reaction, comment } = parsed.data;
+  const { conceptId, comment } = parsed.data;
+  // Keep the canonical order and drop duplicates.
+  const reactions = parsed.data.reactions ? REACTION_KEYS.filter((k) => parsed.data.reactions!.includes(k)) : undefined;
 
   // The browser only ever knows the neutral public ID.
   const found = await q<{ id: string }>(`SELECT id FROM concepts WHERE public_id = $1`, [conceptId]);
   if (!found.length) return NextResponse.json({ error: "unknown concept" }, { status: 404 });
   const internalId = found[0].id;
 
-  const rows = await q<{ reaction: string | null; comment: string; updated_at: string }>(
-    `INSERT INTO feedback (concept_id, reviewer, reaction, comment)
-     VALUES ($1, $2, $3, COALESCE($4, ''))
+  const rows = await q<{ reactions: string[]; comment: string; updated_at: string }>(
+    `INSERT INTO feedback (concept_id, reviewer, reactions, reaction, comment)
+     VALUES ($1, $2, COALESCE($3::text[], '{}'), ($3::text[])[1], COALESCE($4, ''))
      ON CONFLICT (concept_id, reviewer) DO UPDATE SET
-       reaction = CASE WHEN $5 THEN EXCLUDED.reaction ELSE feedback.reaction END,
-       comment  = CASE WHEN $6 THEN EXCLUDED.comment ELSE feedback.comment END,
+       reactions = CASE WHEN $5 THEN EXCLUDED.reactions ELSE feedback.reactions END,
+       reaction  = CASE WHEN $5 THEN EXCLUDED.reaction ELSE feedback.reaction END,
+       comment   = CASE WHEN $6 THEN EXCLUDED.comment ELSE feedback.comment END,
        updated_at = now()
-     RETURNING reaction, comment, updated_at`,
-    [internalId, me.email, reaction ?? null, comment ?? null, reaction !== undefined, comment !== undefined],
+     RETURNING reactions, comment, updated_at`,
+    [internalId, me.email, reactions ?? null, comment ?? null, reactions !== undefined, comment !== undefined],
   );
   const saved = rows[0];
   await q(
-    `INSERT INTO feedback_history (concept_id, reviewer, reaction, comment) VALUES ($1, $2, $3, $4)`,
-    [internalId, me.email, saved.reaction, saved.comment],
+    `INSERT INTO feedback_history (concept_id, reviewer, reaction, reactions, comment) VALUES ($1, $2, $3, $4, $5)`,
+    [internalId, me.email, saved.reactions[0] ?? null, saved.reactions, saved.comment],
   );
   return NextResponse.json({ ok: true, feedback: saved });
 }
@@ -63,9 +66,9 @@ export async function GET(req: Request) {
   const rows = await q<Record<string, unknown>>(
     `SELECT c.id AS concept_id, c.public_id, c.ads_id, c.title, to_char(c.concept_date,'YYYY-MM-DD') AS concept_date,
             c.category, c.bold_swing, c.ip_backed, c.author,
-            f.reviewer, f.reaction, f.comment, f.created_at, f.updated_at
+            f.reviewer, f.reactions, f.comment, f.created_at, f.updated_at
      FROM feedback f JOIN concepts c ON c.id = f.concept_id
-     WHERE f.reviewer = ANY($1) AND (f.reaction IS NOT NULL OR f.comment <> '')
+     WHERE f.reviewer = ANY($1) AND (cardinality(f.reactions) > 0 OR f.comment <> '')
        AND ($2::timestamptz IS NULL OR f.updated_at >= $2::timestamptz)
      ORDER BY f.updated_at DESC`,
     [real, since && !isNaN(Date.parse(since)) ? since : null],

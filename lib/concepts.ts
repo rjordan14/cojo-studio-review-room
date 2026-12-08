@@ -14,7 +14,7 @@ export const REACTION_KEYS = REACTIONS.map((r) => r.key) as string[];
 
 export type Feedback = {
   reviewer: string;
-  reaction: ReactionKey | null;
+  reactions: ReactionKey[];
   comment: string;
   created_at: string;
   updated_at: string;
@@ -43,7 +43,7 @@ const COLS = `c.id, c.public_id, to_char(c.concept_date,'YYYY-MM-DD') AS concept
 function fbJoin(param: string) {
   return `LEFT JOIN feedback f ON f.concept_id = c.id AND f.reviewer = ANY(${param})`;
 }
-const FB_AGG = `COALESCE(json_agg(json_build_object('reviewer', f.reviewer, 'reaction', f.reaction,
+const FB_AGG = `COALESCE(json_agg(json_build_object('reviewer', f.reviewer, 'reactions', f.reactions,
   'comment', f.comment, 'created_at', f.created_at, 'updated_at', f.updated_at))
   FILTER (WHERE f.reviewer IS NOT NULL), '[]') AS feedback`;
 
@@ -92,7 +92,7 @@ export async function daySummaries(me: Reviewer): Promise<DaySummary[]> {
     `SELECT to_char(c.concept_date,'YYYY-MM-DD') AS date, count(*)::int AS total,
        count(f.concept_id)::int AS mine
      FROM concepts c LEFT JOIN feedback f ON f.concept_id = c.id AND f.reviewer = $1
-       AND (f.reaction IS NOT NULL OR f.comment <> '')
+       AND (cardinality(f.reactions) > 0 OR f.comment <> '')
      GROUP BY c.concept_date ORDER BY c.concept_date DESC`,
     [me.email],
   );
@@ -133,9 +133,9 @@ export async function vaultSearch(me: Reviewer, f: VaultFilters): Promise<Concep
   };
   // $2 = me, $3 = peers
   const reviewed = (who: string) =>
-    `EXISTS (SELECT 1 FROM feedback x WHERE x.concept_id = c.id AND x.reviewer ${who} AND (x.reaction IS NOT NULL OR x.comment <> ''))`;
+    `EXISTS (SELECT 1 FROM feedback x WHERE x.concept_id = c.id AND x.reviewer ${who} AND (cardinality(x.reactions) > 0 OR x.comment <> ''))`;
   const reacted = (who: string, r: string) =>
-    `EXISTS (SELECT 1 FROM feedback x WHERE x.concept_id = c.id AND x.reviewer ${who} AND x.reaction = ${r})`;
+    `EXISTS (SELECT 1 FROM feedback x WHERE x.concept_id = c.id AND x.reviewer ${who} AND ${r} = ANY(x.reactions))`;
   const ME = "= $2";
   const OTHER = "= ANY($3)";
 
@@ -167,7 +167,8 @@ export async function vaultSearch(me: Reviewer, f: VaultFilters): Promise<Concep
   if (f.diff) {
     where.push(`EXISTS (SELECT 1 FROM feedback a JOIN feedback b ON a.concept_id = b.concept_id
       WHERE a.concept_id = c.id AND a.reviewer = $2 AND b.reviewer = ANY($3)
-      AND a.reaction IS NOT NULL AND b.reaction IS NOT NULL AND a.reaction <> b.reaction)`);
+      AND cardinality(a.reactions) > 0 AND cardinality(b.reactions) > 0
+      AND (SELECT array_agg(v ORDER BY v) FROM unnest(a.reactions) v) IS DISTINCT FROM (SELECT array_agg(v ORDER BY v) FROM unnest(b.reactions) v))`);
   }
   if (f.comments) {
     where.push(`EXISTS (SELECT 1 FROM feedback x WHERE x.concept_id = c.id AND x.reviewer = ANY($1) AND x.comment <> '')`);
@@ -177,9 +178,9 @@ export async function vaultSearch(me: Reviewer, f: VaultFilters): Promise<Concep
     newest: "c.concept_date DESC, c.public_id",
     oldest: "c.concept_date ASC, c.public_id",
     alpha: "lower(c.title) ASC",
-    reaction: `count(*) FILTER (WHERE f.reaction = 'love') DESC, count(*) FILTER (WHERE f.reaction IN ('intrigued','wild')) DESC,
-               count(*) FILTER (WHERE f.reaction = 'needs_work') DESC, count(*) FILTER (WHERE f.reaction = 'pass') ASC, c.concept_date DESC`,
-    completion: `count(*) FILTER (WHERE f.reaction IS NOT NULL OR f.comment <> '') ASC, c.concept_date DESC`,
+    reaction: `count(*) FILTER (WHERE 'love' = ANY(f.reactions)) DESC, count(*) FILTER (WHERE f.reactions && ARRAY['intrigued','wild']) DESC,
+               count(*) FILTER (WHERE 'needs_work' = ANY(f.reactions)) DESC, count(*) FILTER (WHERE 'pass' = ANY(f.reactions)) ASC, c.concept_date DESC`,
+    completion: `count(*) FILTER (WHERE cardinality(f.reactions) > 0 OR f.comment <> '') ASC, c.concept_date DESC`,
   }[f.sort || "newest"];
 
   return q<Concept>(
@@ -204,11 +205,11 @@ export async function shortlist(me: Reviewer, key: string): Promise<Concept[]> {
   const all = visibleEmails(me);
   const n = all.length;
   const having: Record<string, string> = {
-    both_love: `count(*) FILTER (WHERE f.reaction = 'love') = ${n}`,
-    either_love: `count(*) FILTER (WHERE f.reaction = 'love') >= 1`,
-    both_intrigued: `count(*) FILTER (WHERE f.reaction = 'intrigued') = ${n}`,
-    needs_work: `count(*) FILTER (WHERE f.reaction = 'needs_work') >= 1 AND count(*) FILTER (WHERE f.reaction = 'pass') = 0`,
-    wild: `count(*) FILTER (WHERE f.reaction = 'wild') >= 1`,
+    both_love: `count(*) FILTER (WHERE 'love' = ANY(f.reactions)) = ${n}`,
+    either_love: `count(*) FILTER (WHERE 'love' = ANY(f.reactions)) >= 1`,
+    both_intrigued: `count(*) FILTER (WHERE 'intrigued' = ANY(f.reactions)) = ${n}`,
+    needs_work: `count(*) FILTER (WHERE 'needs_work' = ANY(f.reactions)) >= 1 AND count(*) FILTER (WHERE 'pass' = ANY(f.reactions)) = 0`,
+    wild: `count(*) FILTER (WHERE 'wild' = ANY(f.reactions)) >= 1`,
     discussed: `sum(length(coalesce(f.comment,''))) >= 40`,
   };
   const order = key === "discussed" ? "sum(length(coalesce(f.comment,''))) DESC" : "c.concept_date DESC, c.public_id";

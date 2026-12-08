@@ -10,8 +10,8 @@ const REACTIONS = [
   { key: "wild", emoji: "🤯", label: "Wild" },
 ] as const;
 
-type Mine = { reaction: string | null; comment: string };
-type Other = { name: string; reaction: string | null; comment: string };
+type Mine = { reactions: string[]; comment: string };
+type Other = { name: string; reactions: string[]; comment: string };
 type Status = "idle" | "saving" | "saved" | "error";
 
 export default function FeedbackPanel({
@@ -27,17 +27,17 @@ export default function FeedbackPanel({
   others: Other[];
   onReviewedChange?: (reviewed: boolean) => void;
 }) {
-  const [reaction, setReaction] = useState<string | null>(initial.reaction);
+  const [reactions, setReactions] = useState<string[]>(initial.reactions);
   const [comment, setComment] = useState(initial.comment);
   const [status, setStatus] = useState<Status>("idle");
   const [revealed, setRevealed] = useState(false);
   const savedComment = useRef(initial.comment);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const reviewed = !!reaction || comment.trim().length > 0;
+  const reviewed = reactions.length > 0 || comment.trim().length > 0;
 
   useEffect(() => onReviewedChange?.(reviewed), [reviewed, onReviewedChange]);
 
-  async function save(patch: { reaction?: string | null; comment?: string }) {
+  async function save(patch: { reactions?: string[]; comment?: string }) {
     setStatus("saving");
     try {
       const res = await fetch("/api/feedback", {
@@ -53,10 +53,11 @@ export default function FeedbackPanel({
     }
   }
 
+  // Reactions toggle independently: pick as many as apply.
   function pick(key: string) {
-    const next = reaction === key ? null : key;
-    setReaction(next);
-    void save({ reaction: next });
+    const next = reactions.includes(key) ? reactions.filter((k) => k !== key) : REACTIONS.map((r) => r.key as string).filter((k) => k === key || reactions.includes(k));
+    setReactions(next);
+    void save({ reactions: next });
   }
 
   function onComment(v: string) {
@@ -82,7 +83,7 @@ export default function FeedbackPanel({
     return () => window.removeEventListener("beforeunload", h);
   }, [comment]);
 
-  const submittedOthers = others.filter((o) => o.reaction || o.comment.trim());
+  const submittedOthers = others.filter((o) => o.reactions.length || o.comment.trim());
   const showOthers = reviewed || revealed;
   const statusText =
     status === "saving" ? "Saving…" : status === "saved" ? "Saved" : status === "error" ? "Couldn’t save. Check your connection and try again." : "";
@@ -91,10 +92,11 @@ export default function FeedbackPanel({
     <section className="fb" aria-label={`Your feedback on ${title}`}>
       <p className="fb-label">
         <span>Your reaction</span>
+        <span style={{ textTransform: "none", letterSpacing: 0 }}>Pick as many as fit</span>
       </p>
       <div className="reactions" role="group" aria-label="Reaction">
         {REACTIONS.map((r) => (
-          <button key={r.key} type="button" className="rx" aria-pressed={reaction === r.key} onClick={() => pick(r.key)}>
+          <button key={r.key} type="button" className="rx" aria-pressed={reactions.includes(r.key)} onClick={() => pick(r.key)}>
             <span className="e" aria-hidden="true">{r.emoji}</span>
             <span className="l">{r.label}</span>
           </button>
@@ -111,7 +113,7 @@ export default function FeedbackPanel({
       <div className={`status ${status}`} role="status" aria-live="polite">
         {statusText}
         {status === "error" && (
-          <button type="button" className="reveal" style={{ marginTop: 6 }} onClick={() => save({ reaction, comment })}>
+          <button type="button" className="reveal" style={{ marginTop: 6 }} onClick={() => save({ reactions, comment })}>
             Retry save
           </button>
         )}
@@ -126,11 +128,11 @@ export default function FeedbackPanel({
             </p>
           ) : (
             submittedOthers.map((o) => {
-              const r = REACTIONS.find((x) => x.key === o.reaction);
+              const rs = REACTIONS.filter((x) => o.reactions.includes(x.key));
               return (
                 <div className="other" key={o.name}>
                   <span className="who2">{o.name}</span>{" "}
-                  {r ? <span>{r.emoji} {r.label}</span> : <span className="empty">no reaction</span>}
+                  {rs.length ? <span>{rs.map((r) => `${r.emoji} ${r.label}`).join("  ·  ")}</span> : <span className="empty">no reaction</span>}
                   {o.comment.trim() && <p className="c">{o.comment}</p>}
                 </div>
               );

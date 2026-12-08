@@ -64,3 +64,9 @@ CREATE TABLE IF NOT EXISTS publish_log (
   updated     integer NOT NULL DEFAULT 0,
   unchanged   integer NOT NULL DEFAULT 0
 );
+
+-- v2: a reviewer can choose several reactions for one concept.
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS reactions text[] NOT NULL DEFAULT '{}';
+-- Carry single reactions saved before v2 into the new column (only rows not yet migrated).
+UPDATE feedback SET reactions = ARRAY[reaction] WHERE reaction IS NOT NULL AND cardinality(reactions) = 0;
+ALTER TABLE feedback_history ADD COLUMN IF NOT EXISTS reactions text[];

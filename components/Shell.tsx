@@ -14,7 +14,7 @@ export default function Shell({ me, active, children }: { me: Reviewer; active: 
           <nav className="nav" aria-label="Main">
             {tab("today", "/", "Today's Ideas")}
             {tab("vault", "/vault", "Idea Vault")}
-            {tab("shortlist", "/shortlist", "Shortlist")}
+            {tab("shortlist", "/shortlist", "Love It / Shortlist")}
           </nav>
           <form
             className="who"

@@ -4,8 +4,11 @@ import { nameOf, type Reviewer } from "@/lib/reviewers";
 
 export default function ConceptRow({ c, me }: { c: Concept; me: Reviewer }) {
   const marks = c.feedback
-    .filter((f) => f.reaction)
-    .map((f) => ({ who: f.reviewer === me.email ? "You" : nameOf(f.reviewer), r: REACTIONS.find((x) => x.key === f.reaction)! }));
+    .filter((f) => f.reactions?.length)
+    .map((f) => ({
+      who: f.reviewer === me.email ? "You" : nameOf(f.reviewer),
+      rs: REACTIONS.filter((x) => f.reactions.includes(x.key)),
+    }));
   const comments = c.feedback.filter((f) => f.comment.trim()).length;
   return (
     <Link className="row" href={`/concept/${c.public_id}`}>
@@ -26,8 +29,8 @@ export default function ConceptRow({ c, me }: { c: Concept; me: Reviewer }) {
           <small>Not reviewed</small>
         ) : (
           marks.map((m) => (
-            <div key={m.who} title={`${m.who}: ${m.r.label}`}>
-              {m.r.emoji}
+            <div key={m.who} title={`${m.who}: ${m.rs.map((r) => r.label).join(", ")}`}>
+              {m.rs.map((r) => r.emoji).join("")}
               <small>{m.who}</small>
             </div>
           ))

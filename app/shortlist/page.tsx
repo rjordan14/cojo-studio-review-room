@@ -11,7 +11,7 @@ export default async function ShortlistPage() {
   return (
     <Shell me={me} active="shortlist">
       <p className="eyebrow">Built from your reactions</p>
-      <h1 className="page">Shortlist</h1>
+      <h1 className="page">Love It / Shortlist</h1>
       <p className="sub" style={{ marginBottom: 30 }}>
         These views update as you react. They don’t rank ideas, change the slate tracker or move anything into development. Those decisions stay with you and Todd.
       </p>

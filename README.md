@@ -9,8 +9,8 @@ Owner: Ryan Jordan (rjordan14@gmail.com). Built and maintained by Claude.
 - **Today's Ideas** (`/`): today's concepts (Central time) in a mixed, unranked order, with your review progress.
 - **A specific day** (`/day/YYYY-MM-DD`): the page the daily email links to.
 - **Idea Vault** (`/vault`): every concept since November 24, 2026. Search, date ranges, reaction filters (mine, the other reviewer's, both, either, unreviewed, reactions that differ, has comments), category, Bold Swing and IP & Audience-Backed filters, and five sort orders. Filters combine.
-- **Shortlist** (`/shortlist`): views built from reactions (both love, either loves, both intrigued, needs work but has potential, wild, most discussed). It never ranks ideas, changes the Master Slate Tracker or advances anything.
-- **Feedback**: five reactions (❤️ Love it, 👀 Intrigued, 🛠️ Needs work, ❌ Pass, 🤯 Wild) plus an optional written note under every concept. Saves automatically. The other reviewer's feedback stays hidden until you react or comment (or choose to reveal it).
+- **Love It / Shortlist** (`/shortlist`): views built from reactions (both love, either loves, both intrigued, needs work but has potential, wild, most discussed). It never ranks ideas, changes the Master Slate Tracker or advances anything.
+- **Feedback**: pick any of five reactions (❤️ Love it, 👀 Intrigued, 🛠️ Needs work, ❌ Pass, 🤯 Wild) plus an optional written note under every concept. Saves automatically. The other reviewer's feedback stays hidden until you react or comment (or choose to reveal it).
 - **Authorship is hidden** during review. Reviewers see a neutral ID (`CJ-YYMMDD-XXXX`). Which AI wrote a concept is kept server-side for provenance and appears only in the backup export and the AI feedback API.
 
 ## Stack
