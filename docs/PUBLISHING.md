@@ -43,6 +43,7 @@ Response: `{ ok, inserted, updated, unchanged, results: [{ id, public_id, status
 - Re-sending the same concept returns `unchanged`.
 - Sending an existing `id` with edited text returns `updated`. Feedback stays attached.
 - An existing `id` with a different `date` is refused (`date_conflict`) so a concept can't silently move days.
+- Duplicate safety net: if the same author already has a concept with the same title (ignoring case and punctuation) on the same day under a different `id`, the publish updates that existing concept instead of creating a second one.
 
 The neutral reviewer-facing ID is `CJ-YYMMDD-XXXX`, derived from `id` and `date`.
 
