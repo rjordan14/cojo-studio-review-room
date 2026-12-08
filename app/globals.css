@@ -91,7 +91,10 @@ details.body > summary::after { content: " ↓"; }
 details.body[open] > summary::after { content: " ↑"; }
 .prose { font-size: 16.5px; line-height: 1.65; color: #2a251f; }
 .prose h2 { display: none; }
-.prose h3 { font-family: var(--sans); font-size: 12.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 26px 0 6px; font-weight: 600; }
+.prose h3 { font-family: var(--sans); font-size: 12.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin: 28px 0 6px; font-weight: 700; }
+.prose h3:first-child { margin-top: 18px; }
+.prose p { margin: 0 0 12px; }
+.prose > p:first-child { color: var(--muted); font-size: 15px; }
 .prose ul, .prose ol { padding-left: 22px; }
 .prose li { margin: 4px 0; }
 .prose a { word-break: break-word; }
@@ -183,3 +186,7 @@ textarea.note:focus { border-color: #bdb2a0; outline: none; }
   .quick .pill { padding: 6px 11px; font-size: 13px; }
   .daygroup { flex-direction: column; gap: 2px; }
 }
+
+.prose table { border-collapse: collapse; width: 100%; margin: 8px 0 16px; font-size: 15px; }
+.prose th, .prose td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--faint); }
+.prose th { font-weight: 600; color: var(--muted); font-size: 13px; letter-spacing: .04em; }

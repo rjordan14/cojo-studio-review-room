@@ -84,7 +84,9 @@ const page = await text(A, "/day/2026-12-02");
 const ids = [...page.matchAll(/"conceptId":"([^"]+)"/g)].map((m) => m[1]);
 const uniq = [...new Set(ids)];
 ok(uniq.length === 10, `Dec 2 shows 10 concepts (got ${uniq.length})`);
-ok(!/claude-20|"CG-|"D12\d\d-|"author"/.test(page), "no authorship hints (internal IDs, author) in page payload");
+ok(!/claude-20|\bCG-\d{8}|\bD12\d\d-\d\d|\bDec\d{1,2}-[A-E]\b|"author"/.test(page), "no authorship hints (internal IDs, author) in page payload");
+const p3 = await text(A, "/day/2026-12-03");
+ok(!/\bD1203-\d\d|\bDec3-[A-E]\b|claude-20/.test(p3), "no authorship labels in Dec 3 concept text");
 ok(!page.includes('"author"'), "author field not in page payload");
 const [c1, c2, c3] = uniq;
 
