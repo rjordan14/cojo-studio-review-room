@@ -16,10 +16,14 @@ Every push to `main` deploys. The build runs `scripts/migrate.mjs` first, which 
 
 ## Daily workflow
 
-1. ~6:00 CT: Claude's scheduled task writes its five concepts, saves "Daily Discovery - Claude - YYYY-MM-DD" to Drive, then publishes them to the Review Room (`POST /api/publish`).
-2. ~7:00 CT: ChatGPT writes its five concepts, saves "Daily Discovery - ChatGPT - YYYY-MM-DD" to the Idea Vault folder, and sends the one consolidated email to Ryan and Todd. ChatGPT is the only email sender. The email links to `/day/YYYY-MM-DD` with a "Review today's ideas" button at the top and bottom.
-3. Publishing ChatGPT's batch: ChatGPT publishes directly if its environment can make an authenticated HTTP POST. Otherwise Claude's "Review Room Publisher" task picks up ChatGPT's Drive document (or the sent email) after 7:00 and again after 8:00, and publishes it. Both are idempotent, so running both is harmless.
-4. Reviewers react in the app. The AI partners read `GET /api/feedback` before the next morning's work.
+| Time (CT) | Who | What |
+|---|---|---|
+| ~6:00 | Claude, scheduled task "Daily Discovery - Claude" | Reads the Review Room feedback API, writes five concepts, saves "Daily Discovery - Claude - YYYY-MM-DD" to Drive, publishes them (`publisher: claude-morning`). |
+| 7:00 | ChatGPT | Writes five concepts, saves its batch to Drive, sends the one consolidated email to Ryan and Todd. ChatGPT is the only email sender. The email has a "Review today's ideas" button at the top and bottom linking to `/day/YYYY-MM-DD`. |
+| 7:35 and 8:35 | Claude, scheduled task "Review Room Publisher - ChatGPT batch" | Finds ChatGPT's batch (Drive document, else the sent email minus Claude's titles) and publishes it (`publisher: chatgpt-batch-relay`). |
+| Any time | ChatGPT (optional) | May publish its own batch directly with the publish API. Duplicate publishing is harmless. |
+
+Everything is idempotent: a re-run or a late batch never duplicates concepts and never touches feedback. Publishing never sends email, so importing history can't resend anything.
 
 ## Backups
 
@@ -32,5 +36,5 @@ Every push to `main` deploys. The build runs `scripts/migrate.mjs` first, which 
 ## Costs and limits
 
 - **Vercel**: the Hobby (free) plan is for personal, non-commercial use only. Commercial use requires Pro ($20 per user per month). This is Ryan's decision.
-- **Neon Free**: one project, 0.5 GB storage per project, and a monthly compute allowance that scales to zero when idle. Text concepts and feedback use a few megabytes a year.
+- **Neon Free** (installed through Vercel, no card on file): 1 GB storage per project and 100 compute-hours per project per month; the database scales to zero when idle. Concepts and feedback use a few megabytes a year.
 - **Google sign-in**: free. While the OAuth app is in Testing mode, only listed test users can sign in, which matches the access policy.
