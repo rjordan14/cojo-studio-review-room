@@ -2,7 +2,7 @@ import Link from "next/link";
 import { signOut } from "@/auth";
 import type { Reviewer } from "@/lib/reviewers";
 
-export default function Shell({ me, active, children }: { me: Reviewer; active: "today" | "vault" | "shortlist"; children: React.ReactNode }) {
+export default function Shell({ me, active, children }: { me: Reviewer; active: "today" | "vault" | "shortlist" | "genome" | "market"; children: React.ReactNode }) {
   const tab = (key: typeof active, href: string, label: string) => (
     <Link href={href} aria-current={active === key ? "page" : undefined}>{label}</Link>
   );
@@ -15,6 +15,8 @@ export default function Shell({ me, active, children }: { me: Reviewer; active: 
             {tab("today", "/", "Today's Ideas")}
             {tab("vault", "/vault", "Idea Vault")}
             {tab("shortlist", "/shortlist", "Love It / Shortlist")}
+            {tab("genome", "/genome", "Genome")}
+            {tab("market", "/market", "Market")}
           </nav>
           <form
             className="who"

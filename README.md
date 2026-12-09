@@ -11,6 +11,8 @@ Owner: Ryan Jordan (rjordan14@gmail.com). Built and maintained by Claude.
 - **Idea Vault** (`/vault`): every concept since November 24, 2026. Search, date ranges, reaction filters (mine, the other reviewer's, both, either, unreviewed, reactions that differ, has comments), category, Bold Swing and IP & Audience-Backed filters, and five sort orders. Filters combine.
 - **Love It / Shortlist** (`/shortlist`): views built from reactions (both love, either loves, both intrigued, needs work but has potential, wild, most discussed). It never ranks ideas, changes the Master Slate Tracker or advances anything.
 - **Feedback**: pick any of five reactions (❤️ Love it, 👀 Intrigued, 🛠️ Needs work, ❌ Pass, 🤯 Wild) plus an optional written note under every concept. Saves automatically. The other reviewer's feedback stays hidden until you react or comment (or choose to reveal it).
+- **Genome** (`/genome`): what the Television Genome research is learning, one note per researcher per day.
+- **Market** (`/market`): recent unscripted series orders, sales and set-ups from the trades (headlines and links). See `docs/RESEARCH_PAGES.md`.
 - **Daily email**: the Review Room emails the complete anonymous daily collection itself, as soon as both batches are in, with a scheduled deadline as a fallback. See `docs/EMAIL.md`.
 - **Authorship is hidden** during review. Reviewers see a neutral ID (`CJ-YYMMDD-XXXX`). Which AI wrote a concept is kept server-side for provenance and appears only in the backup export and the AI feedback API.
 
@@ -44,6 +46,7 @@ See `.env.example`. Set them in Vercel → Project → Settings → Environment 
 ## Docs
 
 - `docs/PUBLISHING.md`: how daily concepts get into the app.
+- `docs/RESEARCH_PAGES.md`: the Genome and Market pages and how they're fed.
 - `docs/EMAIL.md`: the daily email: when it's sent, setup, checking and manual sends.
 - `docs/AI_FEEDBACK.md`: how the AI partners read human feedback.
 - `docs/OPERATIONS.md`: setup, deploys, backups, testing, costs.

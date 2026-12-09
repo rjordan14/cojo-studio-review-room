@@ -90,3 +90,39 @@ CREATE TABLE IF NOT EXISTS email_log (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS email_log_live_idx ON email_log (digest_date, kind) WHERE status <> 'failed';
 CREATE INDEX IF NOT EXISTS email_log_date_idx ON email_log (digest_date)
+;
+
+-- v4: Television Genome research notes, one per author per day, shown on
+-- /genome. Not part of blind review, so authorship is displayed.
+CREATE TABLE IF NOT EXISTS genome_notes (
+  id          text PRIMARY KEY,               -- e.g. claude-2026-12-09
+  note_date   date NOT NULL,
+  author      text NOT NULL,                  -- 'claude' | 'chatgpt'
+  branch      text NOT NULL DEFAULT '',       -- e.g. 'Dating and relationship formats'
+  title       text NOT NULL,
+  summary_md  text NOT NULL DEFAULT '',       -- what we learned today, in a few lines
+  body_md     text NOT NULL DEFAULT '',       -- the full insights note
+  formats     jsonb NOT NULL DEFAULT '[]',    -- formats studied (strings)
+  links       jsonb NOT NULL DEFAULT '[]',    -- [{title, url}] source documents
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS genome_notes_date_idx ON genome_notes (note_date DESC);
+
+-- v4: Market news: recent sales, orders and set-ups, shown on /market.
+-- Headlines, links and a short summary only, never article text.
+CREATE TABLE IF NOT EXISTS market_items (
+  id            bigserial PRIMARY KEY,
+  url           text NOT NULL UNIQUE,
+  source        text NOT NULL,                -- publication, e.g. 'Variety'
+  title         text NOT NULL,
+  published_on  date NOT NULL,
+  summary       text NOT NULL DEFAULT '',     -- one or two sentences, in our own words
+  buyer         text NOT NULL DEFAULT '',     -- network, streamer or studio
+  kind          text NOT NULL DEFAULT 'other',-- 'order' | 'sale' | 'development' | 'renewal' | 'cancellation' | 'other'
+  unscripted    boolean NOT NULL DEFAULT false,
+  added_by      text NOT NULL DEFAULT '',
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS market_items_date_idx ON market_items (published_on DESC)

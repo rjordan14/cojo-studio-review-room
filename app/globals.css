@@ -190,3 +190,14 @@ textarea.note:focus { border-color: #bdb2a0; outline: none; }
 .prose table { border-collapse: collapse; width: 100%; margin: 8px 0 16px; font-size: 15px; }
 .prose th, .prose td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--faint); }
 .prose th { font-weight: 600; color: var(--muted); font-size: 13px; letter-spacing: .04em; }
+
+/* ---------- Genome and Market ---------- */
+.prose.notes h2 { display: block; font-family: var(--serif); font-weight: 500; font-size: 22px; margin: 26px 0 8px; }
+.prose.notes > p:first-child { color: inherit; font-size: inherit; }
+.row.market .rxs { font-size: 18px; color: var(--muted); }
+@media (max-width: 640px) {
+  /* Five tabs don't fit a phone: the tab row scrolls sideways on its own. */
+  .nav { overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav a { white-space: nowrap; flex: 0 0 auto; }
+}

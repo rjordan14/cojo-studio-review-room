@@ -89,3 +89,9 @@ export function renderMarkdown(md: string): string {
 export function bodyWithoutTitle(md: string): string {
   return md.replace(/^\s*#{1,3} .*\n?/, "");
 }
+
+// Research notes (Genome page) are shown as written: no label restructuring
+// and no hiding of IDs, since they aren't part of blind review.
+export function renderNotes(md: string): string {
+  return marked.parse(md, { async: false }) as string;
+}
