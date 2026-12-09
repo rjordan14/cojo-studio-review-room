@@ -6,7 +6,8 @@
 2. **Database**: Storage → Create Database → Neon (Postgres), Free plan → connect to `cojo-studio`. This sets `DATABASE_URL`. The schema is created automatically on the next deploy.
 3. **Google sign-in** (console.cloud.google.com, signed in as rjordan14@gmail.com): project "CoJo Studio" → OAuth consent screen (External, Testing, test users rjordan14@gmail.com and todd@tektonikmedia.com) → Credentials → OAuth client ID (Web). Authorized redirect URI: `https://<production domain>/api/auth/callback/google`. Put the ID and secret in `AUTH_GOOGLE_ID` and `AUTH_GOOGLE_SECRET`.
 4. **Other variables**: `AUTH_SECRET`, `PUBLISH_TOKEN`, `FEEDBACK_TOKEN` (see `.env.example`).
-5. **Deployment Protection**: the app has its own sign-in, so Vercel Authentication must be off for the production domain, or nobody (including Todd) can reach the sign-in page.
+5. **Daily email**: `GMAIL_USER`, `GMAIL_APP_PASSWORD`, `CRON_SECRET`. See `docs/EMAIL.md` → Setup.
+6. **Deployment Protection**: the app has its own sign-in, so Vercel Authentication must be off for the production domain, or nobody (including Todd) can reach the sign-in page.
 
 The Vercel Blob store `cojo-studio-feedback` is not used. Feedback needs concurrent, transactional writes, which a relational database provides and Blob does not. It can be deleted or kept.
 
@@ -18,12 +19,13 @@ Every push to `main` deploys. The build runs `scripts/migrate.mjs` first, which 
 
 | Time (CT) | Who | What |
 |---|---|---|
-| ~6:00 | Claude, scheduled task "Daily Discovery - Claude" | Reads the Review Room feedback API, writes five concepts, saves "Daily Discovery - Claude - YYYY-MM-DD" to Drive, publishes them (`publisher: claude-morning`). |
-| 7:00 | ChatGPT | Writes five concepts, saves its batch to Drive, sends the one consolidated email to Ryan and Todd. ChatGPT is the only email sender. The email has a "Review today's ideas" button at the top and bottom linking to `/day/YYYY-MM-DD`. |
-| 7:35 and 8:35 | Claude, scheduled task "Review Room Publisher - ChatGPT batch" | Finds ChatGPT's batch (Drive document, else the sent email minus Claude's titles) and publishes it (`publisher: chatgpt-batch-relay`). |
-| Any time | ChatGPT (optional) | May publish its own batch directly with the publish API. Duplicate publishing is harmless. |
+| ~6:00 | Claude, scheduled task "Daily Discovery - Claude" | Reads the Review Room feedback API, writes five concepts, saves "Daily Discovery - Claude - YYYY-MM-DD" to the Idea Vault in Drive, publishes them (`publisher: claude-morning`). |
+| 7:00 | ChatGPT | Writes five concepts and saves "Daily Discovery - ChatGPT - YYYY-MM-DD" to the Idea Vault. ChatGPT no longer sends email. It may also publish its batch directly with the publish API. |
+| 7:35, 8:35 and in the afternoon | Claude, scheduled task "Review Room Publisher" | Imports both batches from the Idea Vault (each AI's original document) and publishes them (`publisher: chatgpt-batch-relay`). Re-publishing a batch that's already in changes nothing. |
+| As soon as both batches are in | The Review Room | Sends the daily email with the complete anonymous collection. See `docs/EMAIL.md`. |
+| 9:00 deadline, then 1:00 and 5:00 p.m. | The Review Room (Vercel Cron) | Sends the email with whatever has arrived if it hasn't gone out, retries failures, sends late concepts as an update. |
 
-Everything is idempotent: a re-run or a late batch never duplicates concepts and never touches feedback. Publishing never sends email, so importing history can't resend anything.
+Everything is idempotent: a re-run or a late batch never duplicates concepts or emails and never touches feedback. Only concepts for today's date can trigger an email, so importing history can't send anything.
 
 ## Backups
 

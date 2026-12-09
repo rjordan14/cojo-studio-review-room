@@ -70,3 +70,23 @@ ALTER TABLE feedback ADD COLUMN IF NOT EXISTS reactions text[] NOT NULL DEFAULT 
 -- Carry single reactions saved before v2 into the new column (only rows not yet migrated).
 UPDATE feedback SET reactions = ARRAY[reaction] WHERE reaction IS NOT NULL AND cardinality(reactions) = 0;
 ALTER TABLE feedback_history ADD COLUMN IF NOT EXISTS reactions text[];
+
+-- v3: programmatic daily email. One row per send attempt. The partial unique
+-- index lets only one live ('sending' or 'sent') row exist per day and kind,
+-- so an email can never go out twice, while a failed attempt can be retried.
+CREATE TABLE IF NOT EXISTS email_log (
+  id           bigserial PRIMARY KEY,
+  digest_date  date NOT NULL,
+  kind         text NOT NULL,                 -- 'daily' | 'update' | 'empty'
+  status       text NOT NULL,                 -- 'sending' | 'sent' | 'failed'
+  trigger      text NOT NULL DEFAULT '',      -- 'publish' | 'cron' | 'manual'
+  recipients   text[] NOT NULL DEFAULT '{}',
+  concept_ids  jsonb NOT NULL DEFAULT '[]',   -- internal ids included in this email
+  provider     text,
+  message_id   text,
+  error        text,
+  created_at   timestamptz NOT NULL DEFAULT now(),
+  finished_at  timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS email_log_live_idx ON email_log (digest_date, kind) WHERE status <> 'failed';
+CREATE INDEX IF NOT EXISTS email_log_date_idx ON email_log (digest_date)

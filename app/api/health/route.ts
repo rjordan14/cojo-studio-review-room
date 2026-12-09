@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { q } from "@/lib/db";
+import { emailConfig } from "@/lib/email/send";
 
 export const dynamic = "force-dynamic";
 
@@ -23,5 +24,7 @@ export async function GET() {
     publishing: (process.env.PUBLISH_TOKEN || "").length >= 32,
     feedback_api: (process.env.FEEDBACK_TOKEN || "").length >= 32,
     test_login: (process.env.E2E_TEST_SECRET || "").length >= 24,
+    email: emailConfig().configured,
+    email_schedule: (process.env.CRON_SECRET || "").length >= 32,
   });
 }

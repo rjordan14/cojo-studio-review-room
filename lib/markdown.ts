@@ -76,7 +76,7 @@ function structureLabels(md: string): string {
 // Each AI labels its concepts in its own style (Dec9-A, D1209-01,
 // CG-20261209-01), which would reveal authorship during blind review. The
 // labels are stored with the original text but not displayed.
-function hideAuthorLabels(md: string): string {
+export function hideAuthorLabels(md: string): string {
   return md.replace(/\b(?:D\d{4}-\d{2}|CG-\d{8}-\d{2}|(?:Nov|Dec|Jan|Feb)\d{1,2}-[A-E])\b:?\s*(?:·\s*)?/g, "");
 }
 

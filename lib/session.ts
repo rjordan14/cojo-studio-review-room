@@ -17,8 +17,9 @@ export async function currentReviewer(): Promise<Reviewer | undefined> {
   return findReviewer(session?.user?.email);
 }
 
-// Bearer-token check for machine endpoints (publishing, AI feedback export).
-export function bearerOk(req: Request, envName: "PUBLISH_TOKEN" | "FEEDBACK_TOKEN"): boolean {
+// Bearer-token check for machine endpoints (publishing, AI feedback export,
+// the scheduled daily email).
+export function bearerOk(req: Request, envName: "PUBLISH_TOKEN" | "FEEDBACK_TOKEN" | "CRON_SECRET"): boolean {
   const expected = process.env[envName] || "";
   if (expected.length < 32) return false;
   const got = (req.headers.get("authorization") || "").replace(/^Bearer\s+/i, "");

@@ -3,6 +3,9 @@ import { z } from "zod";
 import { q } from "@/lib/db";
 import { bearerOk } from "@/lib/session";
 import { publicId } from "@/lib/ids";
+import { todayCT } from "@/lib/concepts";
+import { autoEmailEnabled, deliverDigest, type DigestOutcome } from "@/lib/digest";
+import { emailConfig } from "@/lib/email/send";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -36,6 +39,10 @@ const Body = z.object({
 // Idempotent upsert keyed on the concept's stable id. It only ever touches
 // the concepts table: feedback is never read, changed or deleted here.
 // Re-publishing identical content changes nothing.
+//
+// After a publish that adds concepts for today (Central time), the daily
+// email is checked: once both batches are in, it goes out (see lib/digest.ts).
+// Publishing concepts for any other date never sends email.
 export async function POST(req: Request) {
   if (!bearerOk(req, "PUBLISH_TOKEN")) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   let json: unknown;
@@ -100,5 +107,22 @@ export async function POST(req: Request) {
     `INSERT INTO publish_log (publisher, batch_label, inserted, updated, unchanged) VALUES ($1,$2,$3,$4,$5)`,
     [parsed.data.publisher, parsed.data.batch_label, inserted, updated, unchanged],
   );
-  return NextResponse.json({ ok: true, inserted, updated, unchanged, results });
+  // Daily email: only when this publish added concepts for today.
+  const today = todayCT();
+  const addedToday = parsed.data.concepts.some((c, i) => c.date === today && results[i]?.status === "inserted");
+  let email: DigestOutcome | { action: string; reason: string } = { action: "skipped", reason: "no new concepts for today in this publish" };
+  if (addedToday) {
+    if (!autoEmailEnabled()) email = { action: "disabled", reason: "EMAIL_AUTO is off" };
+    else if (!emailConfig().configured) email = { action: "disabled", reason: "email is not configured" };
+    else {
+      try {
+        email = await deliverDigest({ date: today, trigger: "publish" });
+      } catch (e) {
+        // Never let an email problem fail the publish; the scheduled
+        // deadline run retries.
+        email = { action: "failed", reason: (e as Error).message.slice(0, 500) };
+      }
+    }
+  }
+  return NextResponse.json({ ok: true, inserted, updated, unchanged, results, email });
 }

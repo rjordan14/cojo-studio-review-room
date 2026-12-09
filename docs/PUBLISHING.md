@@ -38,7 +38,9 @@ Rules:
 - Optional: `sections` (heading → text), `ads_id`, `legacy_id`, `review_labels`, `completeness` (`full` or `summary`).
 - Up to 500 concepts per request.
 
-Response: `{ ok, inserted, updated, unchanged, results: [{ id, public_id, status }] }`.
+Response: `{ ok, inserted, updated, unchanged, results: [{ id, public_id, status }], email }`.
+
+`email` says what the daily email did after this publish: `sent`, `waiting` (only one batch is in), `nothing_new`, `failed` (with `error`; it will be retried), `disabled` or `skipped` (no new concepts for today). See `docs/EMAIL.md`.
 
 - Re-sending the same concept returns `unchanged`.
 - Sending an existing `id` with edited text returns `updated`. Feedback stays attached.
@@ -53,9 +55,9 @@ The neutral reviewer-facing ID is `CJ-YYMMDD-XXXX`, derived from `id` and `date`
 REVIEW_ROOM_URL=https://<app> PUBLISH_TOKEN=... node scripts/publish.mjs concepts.json claude-morning "label"
 ```
 
-## Day links for the daily email
+## Day links
 
-Each day has a stable page: `https://<app>/day/YYYY-MM-DD`. The email's "Review today's ideas" button should link there. Opening it requires sign-in.
+Each day has a stable page: `https://<app>/day/YYYY-MM-DD`. The daily email (sent by the Review Room itself, see `docs/EMAIL.md`) links there. Opening it requires sign-in.
 
 ## Who publishes
 
