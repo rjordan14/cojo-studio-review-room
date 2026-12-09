@@ -15,6 +15,7 @@ export const REACTION_KEYS = REACTIONS.map((r) => r.key) as string[];
 export type Feedback = {
   reviewer: string;
   reactions: ReactionKey[];
+  score: number | null;
   comment: string;
   created_at: string;
   updated_at: string;
@@ -43,7 +44,7 @@ const COLS = `c.id, c.public_id, to_char(c.concept_date,'YYYY-MM-DD') AS concept
 function fbJoin(param: string) {
   return `LEFT JOIN feedback f ON f.concept_id = c.id AND f.reviewer = ANY(${param})`;
 }
-const FB_AGG = `COALESCE(json_agg(json_build_object('reviewer', f.reviewer, 'reactions', f.reactions,
+const FB_AGG = `COALESCE(json_agg(json_build_object('reviewer', f.reviewer, 'reactions', f.reactions, 'score', f.score,
   'comment', f.comment, 'created_at', f.created_at, 'updated_at', f.updated_at))
   FILTER (WHERE f.reviewer IS NOT NULL), '[]') AS feedback`;
 
@@ -92,7 +93,7 @@ export async function daySummaries(me: Reviewer): Promise<DaySummary[]> {
     `SELECT to_char(c.concept_date,'YYYY-MM-DD') AS date, count(*)::int AS total,
        count(f.concept_id)::int AS mine
      FROM concepts c LEFT JOIN feedback f ON f.concept_id = c.id AND f.reviewer = $1
-       AND (cardinality(f.reactions) > 0 OR f.comment <> '')
+       AND (cardinality(f.reactions) > 0 OR f.comment <> '' OR f.score IS NOT NULL)
      GROUP BY c.concept_date ORDER BY c.concept_date DESC`,
     [me.email],
   );
@@ -117,7 +118,8 @@ export type VaultFilters = {
   category?: string;
   bold?: boolean;
   ip?: boolean;
-  sort?: "newest" | "oldest" | "alpha" | "reaction" | "completion";
+  minScore?: number; // 1-10, applies to the "who" selection like reactions
+  sort?: "newest" | "oldest" | "alpha" | "reaction" | "completion" | "score";
 };
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -133,7 +135,7 @@ export async function vaultSearch(me: Reviewer, f: VaultFilters): Promise<Concep
   };
   // $2 = me, $3 = peers
   const reviewed = (who: string) =>
-    `EXISTS (SELECT 1 FROM feedback x WHERE x.concept_id = c.id AND x.reviewer ${who} AND (cardinality(x.reactions) > 0 OR x.comment <> ''))`;
+    `EXISTS (SELECT 1 FROM feedback x WHERE x.concept_id = c.id AND x.reviewer ${who} AND (cardinality(x.reactions) > 0 OR x.comment <> '' OR x.score IS NOT NULL))`;
   const reacted = (who: string, r: string) =>
     `EXISTS (SELECT 1 FROM feedback x WHERE x.concept_id = c.id AND x.reviewer ${who} AND ${r} = ANY(x.reactions))`;
   const ME = "= $2";
@@ -164,6 +166,15 @@ export async function vaultSearch(me: Reviewer, f: VaultFilters): Promise<Concep
       if (who === "either") where.push(`(${reacted(ME, r)} OR ${reacted(OTHER, r)})`);
     }
   }
+  if (f.minScore && f.minScore >= 1 && f.minScore <= 10) {
+    const n = p(f.minScore);
+    const scored = (who: string) => `EXISTS (SELECT 1 FROM feedback x WHERE x.concept_id = c.id AND x.reviewer ${who} AND x.score >= ${n})`;
+    const who = f.who || "me";
+    if (who === "me") where.push(scored(ME));
+    if (who === "other") where.push(scored(OTHER));
+    if (who === "both") where.push(`${scored(ME)} AND ${scored(OTHER)}`);
+    if (who === "either") where.push(`(${scored(ME)} OR ${scored(OTHER)})`);
+  }
   if (f.diff) {
     where.push(`EXISTS (SELECT 1 FROM feedback a JOIN feedback b ON a.concept_id = b.concept_id
       WHERE a.concept_id = c.id AND a.reviewer = $2 AND b.reviewer = ANY($3)
@@ -180,7 +191,8 @@ export async function vaultSearch(me: Reviewer, f: VaultFilters): Promise<Concep
     alpha: "lower(c.title) ASC",
     reaction: `count(*) FILTER (WHERE 'love' = ANY(f.reactions)) DESC, count(*) FILTER (WHERE f.reactions && ARRAY['intrigued','wild']) DESC,
                count(*) FILTER (WHERE 'needs_work' = ANY(f.reactions)) DESC, count(*) FILTER (WHERE 'pass' = ANY(f.reactions)) ASC, c.concept_date DESC`,
-    completion: `count(*) FILTER (WHERE cardinality(f.reactions) > 0 OR f.comment <> '') ASC, c.concept_date DESC`,
+    score: `avg(f.score) DESC NULLS LAST, max(f.score) DESC NULLS LAST, c.concept_date DESC`,
+    completion: `count(*) FILTER (WHERE cardinality(f.reactions) > 0 OR f.comment <> '' OR f.score IS NOT NULL) ASC, c.concept_date DESC`,
   }[f.sort || "newest"];
 
   return q<Concept>(
@@ -193,6 +205,8 @@ export async function vaultSearch(me: Reviewer, f: VaultFilters): Promise<Concep
 
 // ---------- Shortlist ----------
 export const SHORTLISTS = [
+  { key: "top_rated", title: "Top rated", blurb: "Average score of 8 or more." },
+  { key: "disagree", title: "Biggest disagreement", blurb: "Scores 4 or more points apart." },
   { key: "both_love", title: "Both love it", blurb: "Every reviewer marked ❤️." },
   { key: "either_love", title: "Either loves it", blurb: "At least one ❤️." },
   { key: "both_intrigued", title: "Both intrigued", blurb: "Every reviewer marked 👀." },
@@ -211,8 +225,14 @@ export async function shortlist(me: Reviewer, key: string): Promise<Concept[]> {
     needs_work: `count(*) FILTER (WHERE 'needs_work' = ANY(f.reactions)) >= 1 AND count(*) FILTER (WHERE 'pass' = ANY(f.reactions)) = 0`,
     wild: `count(*) FILTER (WHERE 'wild' = ANY(f.reactions)) >= 1`,
     discussed: `sum(length(coalesce(f.comment,''))) >= 40`,
+    top_rated: `avg(f.score) >= 8`,
+    disagree: `count(f.score) >= 2 AND max(f.score) - min(f.score) >= 4`,
   };
-  const order = key === "discussed" ? "sum(length(coalesce(f.comment,''))) DESC" : "c.concept_date DESC, c.public_id";
+  const order =
+    key === "discussed" ? "sum(length(coalesce(f.comment,''))) DESC"
+    : key === "top_rated" ? "avg(f.score) DESC, c.concept_date DESC"
+    : key === "disagree" ? "max(f.score) - min(f.score) DESC, c.concept_date DESC"
+    : "c.concept_date DESC, c.public_id";
   if (!having[key]) return [];
   return q<Concept>(
     `SELECT ${COLS}, ${FB_AGG} FROM concepts c ${fbJoin("$1")}

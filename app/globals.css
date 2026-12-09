@@ -201,3 +201,22 @@ textarea.note:focus { border-color: #bdb2a0; outline: none; }
   .nav::-webkit-scrollbar { display: none; }
   .nav a { white-space: nowrap; flex: 0 0 auto; }
 }
+
+/* ---------- Score (1-10) ---------- */
+.nums { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; }
+.num {
+  font: inherit; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; padding: 10px 0;
+  border: 1.5px solid var(--line); background: var(--card); color: var(--muted); border-radius: 10px; cursor: pointer;
+  transition: border-color .15s, background .15s, color .15s;
+}
+.num.anchor { color: var(--ink); }
+.num:hover { border-color: #bdb2a0; }
+.num[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: #fff; }
+.score-meaning { font-size: 13.5px; color: var(--muted); margin: 8px 0 0; line-height: 1.45; }
+.score-meaning strong { color: var(--accent); }
+.other-score strong { color: var(--accent); }
+.scorechip { display: inline-block; min-width: 22px; margin-left: 4px; padding: 1px 6px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-size: 13px; font-weight: 700; text-align: center; vertical-align: middle; }
+@media (max-width: 640px) {
+  .nums { gap: 4px; }
+  .num { font-size: 14px; padding: 9px 0; border-radius: 8px; }
+}

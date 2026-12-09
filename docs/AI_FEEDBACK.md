@@ -14,6 +14,7 @@ Response:
 {
   "generated_at": "...",
   "note": "Human feedback is evidence about Ryan's and Todd's taste, not audience data. Unreviewed concepts are not rejections.",
+  "score_scale": "Optional 1-10 score. Anchors: 10 = I'd pitch this tomorrow; 8 = worth developing now; ...",
   "count": 2,
   "feedback": [
     {
@@ -29,6 +30,7 @@ Response:
       "reviewer": "rjordan14@gmail.com",
       "reviewer_name": "Ryan",
       "reactions": ["love", "wild"],
+      "score": 8,
       "comment": "…exact words…",
       "created_at": "…",
       "updated_at": "…"
@@ -37,7 +39,9 @@ Response:
 }
 ```
 
-`reactions` lists every reaction the reviewer picked (they can pick several): `love`, `intrigued`, `needs_work`, `pass`, `wild`. An empty list means a comment only. Only real reviewers are included; test accounts never are.
+`reactions` lists every reaction the reviewer picked (they can pick several): `love`, `intrigued`, `needs_work`, `pass`, `wild`. An empty list means no reaction.
+
+`score` is the reviewer's optional 1 to 10 score, or `null` if they didn't score. Anchors: 10 = I'd pitch this tomorrow; 8 = worth developing now; 6 = something here, not there yet; 4 = not for us; 2 = hard pass. Numbers in between are allowed. Scores are one person's judgment on one day: compare a reviewer's scores with their own other scores rather than averaging Ryan and Todd together. Only real reviewers are included; test accounts never are.
 
 ## How to use it
 

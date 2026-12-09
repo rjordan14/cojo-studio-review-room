@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { SCORE_ANCHORS, scoreMeaning } from "@/lib/scale";
 
 const REACTIONS = [
   { key: "love", emoji: "❤️", label: "Love it" },
@@ -10,8 +11,8 @@ const REACTIONS = [
   { key: "wild", emoji: "🤯", label: "Wild" },
 ] as const;
 
-type Mine = { reactions: string[]; comment: string };
-type Other = { name: string; reactions: string[]; comment: string };
+type Mine = { reactions: string[]; comment: string; score: number | null };
+type Other = { name: string; reactions: string[]; comment: string; score: number | null };
 type Status = "idle" | "saving" | "saved" | "error";
 
 export default function FeedbackPanel({
@@ -29,15 +30,16 @@ export default function FeedbackPanel({
 }) {
   const [reactions, setReactions] = useState<string[]>(initial.reactions);
   const [comment, setComment] = useState(initial.comment);
+  const [score, setScore] = useState<number | null>(initial.score);
   const [status, setStatus] = useState<Status>("idle");
   const [revealed, setRevealed] = useState(false);
   const savedComment = useRef(initial.comment);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const reviewed = reactions.length > 0 || comment.trim().length > 0;
+  const reviewed = reactions.length > 0 || comment.trim().length > 0 || score !== null;
 
   useEffect(() => onReviewedChange?.(reviewed), [reviewed, onReviewedChange]);
 
-  async function save(patch: { reactions?: string[]; comment?: string }) {
+  async function save(patch: { reactions?: string[]; comment?: string; score?: number | null }) {
     setStatus("saving");
     try {
       const res = await fetch("/api/feedback", {
@@ -58,6 +60,13 @@ export default function FeedbackPanel({
     const next = reactions.includes(key) ? reactions.filter((k) => k !== key) : REACTIONS.map((r) => r.key as string).filter((k) => k === key || reactions.includes(k));
     setReactions(next);
     void save({ reactions: next });
+  }
+
+  // Tap a number to score; tap the same number again to clear it.
+  function pickScore(n: number) {
+    const next = score === n ? null : n;
+    setScore(next);
+    void save({ score: next });
   }
 
   function onComment(v: string) {
@@ -83,7 +92,7 @@ export default function FeedbackPanel({
     return () => window.removeEventListener("beforeunload", h);
   }, [comment]);
 
-  const submittedOthers = others.filter((o) => o.reactions.length || o.comment.trim());
+  const submittedOthers = others.filter((o) => o.reactions.length || o.comment.trim() || o.score !== null);
   const showOthers = reviewed || revealed;
   const statusText =
     status === "saving" ? "Saving…" : status === "saved" ? "Saved" : status === "error" ? "Couldn’t save. Check your connection and try again." : "";
@@ -102,6 +111,34 @@ export default function FeedbackPanel({
           </button>
         ))}
       </div>
+      <div className="score" role="group" aria-label="Score from 1 to 10 (optional)">
+        <p className="fb-label" style={{ margin: "16px 0 8px" }}>
+          <span>Score</span>
+          <span style={{ textTransform: "none", letterSpacing: 0 }}>Optional · tap again to clear</span>
+        </p>
+        <div className="nums">
+          {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+            <button
+              key={n}
+              type="button"
+              className={`num${SCORE_ANCHORS[n] ? " anchor" : ""}`}
+              aria-pressed={score === n}
+              aria-label={`${n}: ${scoreMeaning(n)}`}
+              title={scoreMeaning(n)}
+              onClick={() => pickScore(n)}
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+        <p className="score-meaning" aria-live="polite">
+          {score !== null ? (
+            <><strong>{score}</strong> · {scoreMeaning(score)}</>
+          ) : (
+            <>10 = I’d pitch this tomorrow · 8 = worth developing now · 6 = something here, not there yet · 4 = not for us · 2 = hard pass</>
+          )}
+        </p>
+      </div>
       <textarea
         className="note"
         placeholder="What works? What doesn’t? Where could this go?"
@@ -113,7 +150,7 @@ export default function FeedbackPanel({
       <div className={`status ${status}`} role="status" aria-live="polite">
         {statusText}
         {status === "error" && (
-          <button type="button" className="reveal" style={{ marginTop: 6 }} onClick={() => save({ reactions, comment })}>
+          <button type="button" className="reveal" style={{ marginTop: 6 }} onClick={() => save({ reactions, comment, score })}>
             Retry save
           </button>
         )}
@@ -133,6 +170,11 @@ export default function FeedbackPanel({
                 <div className="other" key={o.name}>
                   <span className="who2">{o.name}</span>{" "}
                   {rs.length ? <span>{rs.map((r) => `${r.emoji} ${r.label}`).join("  ·  ")}</span> : <span className="empty">no reaction</span>}
+                  {o.score !== null && (
+                    <span className="other-score" title={scoreMeaning(o.score)}>
+                      {"  ·  "}Score <strong>{o.score}</strong>/10
+                    </span>
+                  )}
                   {o.comment.trim() && <p className="c">{o.comment}</p>}
                 </div>
               );

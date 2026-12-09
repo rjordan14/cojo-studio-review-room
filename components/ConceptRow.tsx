@@ -4,10 +4,11 @@ import { nameOf, type Reviewer } from "@/lib/reviewers";
 
 export default function ConceptRow({ c, me }: { c: Concept; me: Reviewer }) {
   const marks = c.feedback
-    .filter((f) => f.reactions?.length)
+    .filter((f) => f.reactions?.length || f.score != null)
     .map((f) => ({
       who: f.reviewer === me.email ? "You" : nameOf(f.reviewer),
       rs: REACTIONS.filter((x) => f.reactions.includes(x.key)),
+      score: f.score,
     }));
   const comments = c.feedback.filter((f) => f.comment.trim()).length;
   return (
@@ -29,8 +30,9 @@ export default function ConceptRow({ c, me }: { c: Concept; me: Reviewer }) {
           <small>Not reviewed</small>
         ) : (
           marks.map((m) => (
-            <div key={m.who} title={`${m.who}: ${m.rs.map((r) => r.label).join(", ")}`}>
+            <div key={m.who} title={`${m.who}: ${[...m.rs.map((r) => r.label), m.score != null ? `score ${m.score}/10` : ""].filter(Boolean).join(", ")}`}>
               {m.rs.map((r) => r.emoji).join("")}
+              {m.score != null && <span className="scorechip">{m.score}</span>}
               <small>{m.who}</small>
             </div>
           ))

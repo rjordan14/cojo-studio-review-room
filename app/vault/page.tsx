@@ -33,7 +33,8 @@ export default async function VaultPage({ searchParams }: { searchParams: Promis
     category: sp.category || undefined,
     bold: sp.bold === "1",
     ip: sp.ip === "1",
-    sort: (["newest", "oldest", "alpha", "reaction", "completion"].includes(sp.sort || "") ? sp.sort : "newest") as VaultFilters["sort"],
+    minScore: Number(sp.minscore) || undefined,
+    sort: (["newest", "oldest", "alpha", "reaction", "completion", "score"].includes(sp.sort || "") ? sp.sort : "newest") as VaultFilters["sort"],
   };
   const [rows, days, cats] = await Promise.all([vaultSearch(me, filters), daySummaries(me), categories()]);
   const summary = new Map(days.map((d) => [d.date, d]));
@@ -83,7 +84,7 @@ export default async function VaultPage({ searchParams }: { searchParams: Promis
           </select>
         </div>
         <div className="frow">
-          <span className="chk" style={{ fontSize: 14, color: "var(--muted)" }}>Reactions from</span>
+          <span className="chk" style={{ fontSize: 14, color: "var(--muted)" }}>Reactions and scores from</span>
           <select name="who" defaultValue={filters.who} aria-label="Whose reaction">
             <option value="me">Me</option>
             <option value="other">{otherName}</option>
@@ -95,6 +96,10 @@ export default async function VaultPage({ searchParams }: { searchParams: Promis
             {REACTIONS.map((r) => <option key={r.key} value={r.key}>{r.emoji} {r.label}</option>)}
             <option value="unreviewed">Not reviewed yet</option>
           </select>
+          <select name="minscore" defaultValue={sp.minscore || ""} aria-label="Minimum score">
+            <option value="">Any score</option>
+            {[9, 8, 7, 6, 5].map((n) => <option key={n} value={n}>Scored {n}+</option>)}
+          </select>
           <label className="chk"><input type="checkbox" name="diff" value="1" defaultChecked={filters.diff} /> Our reactions differ</label>
           <label className="chk"><input type="checkbox" name="comments" value="1" defaultChecked={filters.comments} /> Has written feedback</label>
           <label className="chk"><input type="checkbox" name="bold" value="1" defaultChecked={filters.bold} /> Bold Swings</label>
@@ -105,6 +110,7 @@ export default async function VaultPage({ searchParams }: { searchParams: Promis
             <option value="newest">Newest first</option>
             <option value="oldest">Oldest first</option>
             <option value="alpha">Alphabetical</option>
+            <option value="score">Highest rated</option>
             <option value="reaction">Most loved</option>
             <option value="completion">Least reviewed first</option>
           </select>

@@ -13,7 +13,7 @@ export default async function ShortlistPage() {
       <p className="eyebrow">Built from your reactions</p>
       <h1 className="page">Love It / Shortlist</h1>
       <p className="sub" style={{ marginBottom: 30 }}>
-        These views update as you react. They don’t rank ideas, change the slate tracker or move anything into development. Those decisions stay with you and Todd.
+        These views update as you react and score. Scores sort ideas here, but nothing changes the slate tracker or moves into development. Those decisions stay with you and Todd.
       </p>
       <div className="lists">
         {lists.map((l) => (

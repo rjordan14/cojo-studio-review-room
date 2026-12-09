@@ -4,6 +4,7 @@ import { q } from "@/lib/db";
 import { currentReviewer, bearerOk } from "@/lib/session";
 import { REACTION_KEYS } from "@/lib/concepts";
 import { nameOf, reviewers } from "@/lib/reviewers";
+import { SCORE_SCALE_NOTE } from "@/lib/scale";
 
 export const dynamic = "force-dynamic";
 
@@ -12,6 +13,8 @@ const SaveSchema = z.object({
   // undefined = leave unchanged, [] = clear. A reviewer may pick several.
   reactions: z.array(z.enum(REACTION_KEYS as [string, ...string[]])).max(5).optional(),
   comment: z.string().max(20000).optional(),
+  // undefined = leave unchanged, null = clear, 1-10 = the reviewer's score.
+  score: z.number().int().min(1).max(10).nullable().optional(),
 });
 
 // POST: the signed-in reviewer saves their own feedback. The reviewer is
@@ -28,7 +31,7 @@ export async function POST(req: Request) {
   }
   const parsed = SaveSchema.safeParse(body);
   if (!parsed.success) return NextResponse.json({ error: "invalid input" }, { status: 400 });
-  const { conceptId, comment } = parsed.data;
+  const { conceptId, comment, score } = parsed.data;
   // Keep the canonical order and drop duplicates.
   const reactions = parsed.data.reactions ? REACTION_KEYS.filter((k) => parsed.data.reactions!.includes(k)) : undefined;
 
@@ -37,21 +40,23 @@ export async function POST(req: Request) {
   if (!found.length) return NextResponse.json({ error: "unknown concept" }, { status: 404 });
   const internalId = found[0].id;
 
-  const rows = await q<{ reactions: string[]; comment: string; updated_at: string }>(
-    `INSERT INTO feedback (concept_id, reviewer, reactions, reaction, comment)
-     VALUES ($1, $2, COALESCE($3::text[], '{}'), ($3::text[])[1], COALESCE($4, ''))
+  const rows = await q<{ reactions: string[]; comment: string; score: number | null; updated_at: string }>(
+    `INSERT INTO feedback (concept_id, reviewer, reactions, reaction, comment, score)
+     VALUES ($1, $2, COALESCE($3::text[], '{}'), ($3::text[])[1], COALESCE($4, ''), $7::smallint)
      ON CONFLICT (concept_id, reviewer) DO UPDATE SET
        reactions = CASE WHEN $5 THEN EXCLUDED.reactions ELSE feedback.reactions END,
        reaction  = CASE WHEN $5 THEN EXCLUDED.reaction ELSE feedback.reaction END,
        comment   = CASE WHEN $6 THEN EXCLUDED.comment ELSE feedback.comment END,
+       score     = CASE WHEN $8 THEN EXCLUDED.score ELSE feedback.score END,
        updated_at = now()
-     RETURNING reactions, comment, updated_at`,
-    [internalId, me.email, reactions ?? null, comment ?? null, reactions !== undefined, comment !== undefined],
+     RETURNING reactions, comment, score, updated_at`,
+    [internalId, me.email, reactions ?? null, comment ?? null, reactions !== undefined, comment !== undefined,
+     score ?? null, score !== undefined],
   );
   const saved = rows[0];
   await q(
-    `INSERT INTO feedback_history (concept_id, reviewer, reaction, reactions, comment) VALUES ($1, $2, $3, $4, $5)`,
-    [internalId, me.email, saved.reactions[0] ?? null, saved.reactions, saved.comment],
+    `INSERT INTO feedback_history (concept_id, reviewer, reaction, reactions, comment, score) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [internalId, me.email, saved.reactions[0] ?? null, saved.reactions, saved.comment, saved.score],
   );
   return NextResponse.json({ ok: true, feedback: saved });
 }
@@ -66,9 +71,9 @@ export async function GET(req: Request) {
   const rows = await q<Record<string, unknown>>(
     `SELECT c.id AS concept_id, c.public_id, c.ads_id, c.title, to_char(c.concept_date,'YYYY-MM-DD') AS concept_date,
             c.category, c.bold_swing, c.ip_backed, c.author,
-            f.reviewer, f.reactions, f.comment, f.created_at, f.updated_at
+            f.reviewer, f.reactions, f.score, f.comment, f.created_at, f.updated_at
      FROM feedback f JOIN concepts c ON c.id = f.concept_id
-     WHERE f.reviewer = ANY($1) AND (cardinality(f.reactions) > 0 OR f.comment <> '')
+     WHERE f.reviewer = ANY($1) AND (cardinality(f.reactions) > 0 OR f.comment <> '' OR f.score IS NOT NULL)
        AND ($2::timestamptz IS NULL OR f.updated_at >= $2::timestamptz)
      ORDER BY f.updated_at DESC`,
     [real, since && !isNaN(Date.parse(since)) ? since : null],
@@ -76,6 +81,7 @@ export async function GET(req: Request) {
   return NextResponse.json({
     generated_at: new Date().toISOString(),
     note: "Human feedback is evidence about Ryan's and Todd's taste, not audience data. Unreviewed concepts are not rejections.",
+    score_scale: SCORE_SCALE_NOTE,
     count: rows.length,
     feedback: rows.map((r) => ({ ...r, reviewer_name: nameOf(String(r.reviewer)) })),
   });

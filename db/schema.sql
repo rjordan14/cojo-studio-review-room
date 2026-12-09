@@ -126,3 +126,8 @@ CREATE TABLE IF NOT EXISTS market_items (
   updated_at    timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS market_items_date_idx ON market_items (published_on DESC)
+;
+
+-- v5: an optional 1 to 10 score per reviewer per concept (null = not scored).
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS score smallint CHECK (score BETWEEN 1 AND 10);
+ALTER TABLE feedback_history ADD COLUMN IF NOT EXISTS score smallint
