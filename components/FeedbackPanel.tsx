@@ -32,6 +32,7 @@ export default function FeedbackPanel({
   const [comment, setComment] = useState(initial.comment);
   const [score, setScore] = useState<number | null>(initial.score);
   const [status, setStatus] = useState<Status>("idle");
+  const [saveCount, setSaveCount] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const savedComment = useRef(initial.comment);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -50,6 +51,7 @@ export default function FeedbackPanel({
       if (!res.ok) throw new Error(String(res.status));
       if (patch.comment !== undefined) savedComment.current = patch.comment;
       setStatus("saved");
+      setSaveCount((n) => n + 1);
     } catch {
       setStatus("error");
     }
@@ -95,7 +97,7 @@ export default function FeedbackPanel({
   const submittedOthers = others.filter((o) => o.reactions.length || o.comment.trim() || o.score !== null);
   const showOthers = reviewed || revealed;
   const statusText =
-    status === "saving" ? "Saving…" : status === "saved" ? "Saved" : status === "error" ? "Couldn’t save. Check your connection and try again." : "";
+    status === "saving" ? "Saving…" : status === "saved" ? "✓ Saved" : status === "error" ? "Couldn’t save. Check your connection and try again." : "";
 
   return (
     <section className="fb" aria-label={`Your feedback on ${title}`}>
@@ -148,7 +150,7 @@ export default function FeedbackPanel({
         onBlur={flush}
       />
       <div className={`status ${status}`} role="status" aria-live="polite">
-        {statusText}
+        {statusText && <span className="status-pill" key={`${status}-${saveCount}`}>{statusText}</span>}
         {status === "error" && (
           <button type="button" className="reveal" style={{ marginTop: 6 }} onClick={() => save({ reactions, comment, score })}>
             Retry save
