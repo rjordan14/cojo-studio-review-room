@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Shell from "@/components/Shell";
+import AutoSubmit from "@/components/AutoSubmit";
 import { fmtDate } from "@/components/ConceptCard";
 import { requireReviewer } from "@/lib/session";
 import { genomeNotes } from "@/lib/research";
@@ -30,6 +31,7 @@ export default async function GenomePage({ searchParams }: { searchParams: Promi
         {notes.length > 0 && ` ${plural(notes.length, "note")} · ${plural(branches.size, "branch", "branches")} · ${plural(formats, "format")} studied.`}
       </p>
       <form className="filters" method="get" action="/genome">
+        <AutoSubmit />
         <div className="frow">
           <input type="search" name="q" defaultValue={sp.q || ""} placeholder="Search shows, principles, branches…" aria-label="Search" />
           <select name="author" defaultValue={sp.author || ""} aria-label="Researcher">

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Shell from "@/components/Shell";
+import AutoSubmit from "@/components/AutoSubmit";
 import ConceptRow from "@/components/ConceptRow";
 import { fmtDate } from "@/components/ConceptCard";
 import { requireReviewer } from "@/lib/session";
@@ -62,6 +63,7 @@ export default async function VaultPage({ searchParams }: { searchParams: Promis
       </p>
 
       <form className="filters" method="get" action="/vault">
+        <AutoSubmit />
         <div className="frow">
           <input type="search" name="q" defaultValue={sp.q || ""} placeholder="Search titles, loglines, mechanics, notes…" aria-label="Search" />
           <button className="btn" type="submit">Apply</button>

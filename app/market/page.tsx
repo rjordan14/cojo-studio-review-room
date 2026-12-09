@@ -1,5 +1,6 @@
 import Link from "next/link";
 import Shell from "@/components/Shell";
+import AutoSubmit from "@/components/AutoSubmit";
 import { fmtDate } from "@/components/ConceptCard";
 import { requireReviewer } from "@/lib/session";
 import { marketItems, marketSources, MARKET_KINDS } from "@/lib/research";
@@ -38,6 +39,7 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
         Recent series orders, sales and set-ups reported in the trades. Headlines and links only; open a story to read it at its source.
       </p>
       <form className="filters" method="get" action="/market">
+        <AutoSubmit />
         <div className="frow">
           <input type="search" name="q" defaultValue={sp.q || ""} placeholder="Search titles, buyers, talent…" aria-label="Search" />
           <button className="btn" type="submit">Apply</button>
