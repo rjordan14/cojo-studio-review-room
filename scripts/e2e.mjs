@@ -158,6 +158,10 @@ if (pubToken) {
   ok(post.ok && pj.rejected === 1 && pj.inserted === 0, "a reply to a test reviewer's note is refused");
 }
 
+// Follow-ups: only signed in, and only once there is a reply to answer.
+ok((await fetch(base + "/api/thread", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conceptId: c1, body: "x" }) })).status === 401, "anonymous follow-up refused");
+ok((await req(A, "/api/thread", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conceptId: c1, body: "e2e follow-up" }) })).status === 409, "follow-up refused before any reply");
+
 // Cleanup: clear everything the test reviewers set.
 for (const [jar, c] of [[A, c1], [A, c2], [B, c1], [B, c2], [B, c3]]) await save(jar, { conceptId: c, reactions: [], comment: "" });
 ok((await count(A, "comments=1")) === 0, "cleanup cleared test comments");

@@ -12,39 +12,161 @@ const REACTIONS = [
 ] as const;
 
 type Mine = { reactions: string[]; comment: string; score: number | null };
-export type ThreadReply = { id: string; name: string; html: string; commentSeen: string; at: string };
-type Other = { name: string; reactions: string[]; comment: string; score: number | null; replies: ThreadReply[] };
+// One message under a note: an AI reply ("ai", with server-rendered safe
+// HTML) or the reviewer's follow-up ("reviewer", plain text).
+export type ThreadItem = { id: string; kind: "ai" | "reviewer"; name: string; html?: string; md: string; commentSeen?: string; at: string };
+type Other = { name: string; reactions: string[]; comment: string; score: number | null; replies: ThreadItem[] };
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-// The AI partners' replies to one reviewer's note, signed by name. A reply
-// written for an earlier version of the note says so and shows that version.
-function Thread({ replies, current, whose }: { replies: ThreadReply[]; current: string; whose: string }) {
-  if (!replies.length) return null;
+// The conversation under one reviewer's note: AI replies signed by name and
+// the reviewer's follow-ups, in time order. A reply written for an earlier
+// version of the note says so and shows that version.
+function Thread({ items, current, whose }: { items: ThreadItem[]; current: string; whose: string }) {
+  if (!items.length) return null;
   return (
-    <div className="thread" aria-label={`Replies to ${whose} note`}>
-      {replies.map((r) => {
-        const earlier = r.commentSeen.trim() !== current.trim();
-        return (
+    <div className="thread" aria-label={`Conversation about ${whose} note`}>
+      {items.map((r) =>
+        r.kind === "ai" ? (
           <div className="reply" key={r.id}>
             <p className="reply-head">
               <span className="reply-name">{r.name}</span>
               <span className="reply-when">replied {when(r.at)}</span>
             </p>
-            {earlier && (
+            {r.commentSeen !== undefined && r.commentSeen.trim() !== current.trim() && r.commentSeen.trim() !== "" && (
               <details className="reply-earlier">
                 <summary>Answers an earlier version of {whose} note</summary>
                 <p>{r.commentSeen}</p>
               </details>
             )}
-            <div className="prose reply-body" dangerouslySetInnerHTML={{ __html: r.html }} />
+            <div className="prose reply-body" dangerouslySetInnerHTML={{ __html: r.html || "" }} />
           </div>
-        );
-      })}
+        ) : (
+          <div className="followup" key={r.id}>
+            <p className="reply-head">
+              <span className="followup-name">{r.name}</span>
+              <span className="reply-when">{when(r.at)}</span>
+            </p>
+            <p className="followup-body">{r.md}</p>
+          </div>
+        ),
+      )}
     </div>
   );
 }
+
+// Answer the AI in your own thread. Sent explicitly; the AI answers on its
+// own schedule (Claude within the hour during the day, ChatGPT once a day).
+function Composer({ conceptId, to, onSent }: { conceptId: string; to: string; onSent: (m: ThreadItem) => void }) {
+  const [text, setText] = useState("");
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [error, setError] = useState("");
+  async function send() {
+    const body = text.trim();
+    if (!body || state === "sending") return;
+    setState("sending");
+    try {
+      const res = await fetch("/api/thread", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ conceptId, body }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || String(res.status));
+      onSent({ id: `f-${j.message.id}`, kind: "reviewer", name: "You", md: j.message.body, at: j.message.created_at });
+      setText("");
+      setState("sent");
+    } catch (e) {
+      setError((e as Error).message);
+      setState("error");
+    }
+  }
+  const timing = to === "ChatGPT" ? "ChatGPT answers once a day." : `${to} usually answers within the hour, 7 a.m. to 10 p.m. Central.`;
+  return (
+    <div className="composer">
+      <textarea
+        className="note composer-box"
+        placeholder={`Reply to ${to}…`}
+        aria-label={`Reply to ${to}`}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          if (state !== "sending") setState("idle");
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void send();
+        }}
+      />
+      <div className="composer-row">
+        <span className="composer-hint" role="status" aria-live="polite">
+          {state === "sent" ? `✓ Sent. ${timing}` : state === "error" ? `Couldn’t send (${error}). Try again.` : timing}
+        </span>
+        <button type="button" className="btn small" onClick={send} disabled={!text.trim() || state === "sending"}>
+          {state === "sending" ? "Sending…" : "Send"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const CHAT_APPS = [
+  { name: "Claude", url: "https://claude.ai/new" },
+  { name: "ChatGPT", url: "https://chatgpt.com/" },
+];
+
+// Copies the concept and the feedback so far, then opens Claude or ChatGPT
+// in a new tab to talk it through live on your own subscription. Those chats
+// are not saved here.
+function Discuss({ text }: { text: () => string }) {
+  const [copied, setCopied] = useState<string | null>(null);
+  const [fallback, setFallback] = useState<string | null>(null);
+  function go(app: (typeof CHAT_APPS)[number]) {
+    const t = text();
+    // Start the copy while this page still has focus, then open the app.
+    const copying = navigator.clipboard?.writeText(t);
+    window.open(app.url, "_blank", "noopener");
+    if (!copying) {
+      setFallback(t);
+      return;
+    }
+    copying.then(
+      () => {
+        setFallback(null);
+        setCopied(app.name);
+      },
+      () => setFallback(t),
+    );
+  }
+  return (
+    <div className="discuss">
+      <p className="fb-label" style={{ margin: "0 0 8px" }}>
+        <span>Talk it through live</span>
+      </p>
+      <div className="discuss-row">
+        {CHAT_APPS.map((a) => (
+          <button key={a.name} type="button" className="btn ghost small" onClick={() => go(a)}>
+            Discuss with {a.name} ↗
+          </button>
+        ))}
+      </div>
+      <p className="discuss-hint" role="status" aria-live="polite">
+        {copied
+          ? `Copied the concept and your feedback. Paste it into ${copied} to start.`
+          : "Copies the concept and your feedback, then opens the app. Those chats aren’t saved here: paste anything worth keeping into your note or a reply."}
+      </p>
+      {fallback && (
+        <div className="discuss-fallback">
+          <p className="discuss-hint">Your browser didn’t allow copying. Select all of this, copy it, and paste it into the chat:</p>
+          <textarea readOnly value={fallback} onFocus={(e) => e.currentTarget.select()} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+const REACTION_TEXT = (keys: string[]) => REACTIONS.filter((r) => keys.includes(r.key)).map((r) => r.label).join(", ");
+
 type Status = "idle" | "saving" | "saved" | "error";
 
 export default function FeedbackPanel({
@@ -53,13 +175,17 @@ export default function FeedbackPanel({
   initial,
   others,
   replies = [],
+  meName = "",
+  conceptText = "",
   onReviewedChange,
 }: {
   conceptId: string;
   title: string;
   initial: Mine;
   others: Other[];
-  replies?: ThreadReply[];
+  replies?: ThreadItem[];
+  meName?: string;
+  conceptText?: string;
   onReviewedChange?: (reviewed: boolean) => void;
 }) {
   const [reactions, setReactions] = useState<string[]>(initial.reactions);
@@ -68,6 +194,7 @@ export default function FeedbackPanel({
   const [status, setStatus] = useState<Status>("idle");
   const [saveCount, setSaveCount] = useState(0);
   const [revealed, setRevealed] = useState(false);
+  const [thread, setThread] = useState<ThreadItem[]>(replies);
   const savedComment = useRef(initial.comment);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reviewed = reactions.length > 0 || comment.trim().length > 0 || score !== null;
@@ -130,6 +257,37 @@ export default function FeedbackPanel({
 
   const submittedOthers = others.filter((o) => o.reactions.length || o.comment.trim() || o.score !== null);
   const showOthers = reviewed || revealed;
+
+  // What the "Discuss with…" buttons copy: the concept, your feedback and
+  // conversation so far, and the other reviewer's feedback only when it is
+  // already visible to you.
+  function discussText(): string {
+    const who = meName || "one of the two people";
+    const lines = [
+      `I'm ${who}, one of the two people running CoJo Studio, a small unscripted TV development studio. Below is a concept from our Review Room and our feedback on it so far. Let's talk it through: answer my questions, pressure-test it honestly, and suggest concrete ways to make it a stronger, more sellable series. Keep it conversational.`,
+      "",
+      conceptText,
+      "",
+      "## My feedback",
+      reactions.length ? `Reactions: ${REACTION_TEXT(reactions)}` : "Reactions: none yet",
+      score !== null ? `Score: ${score}/10 (10 = I'd pitch this tomorrow; 8 = worth developing now; 6 = something here, not there yet; 4 = not for us; 2 = hard pass)` : "Score: not scored",
+      comment.trim() ? `My note: ${comment.trim()}` : "My note: none yet",
+    ];
+    if (thread.length) {
+      lines.push("", "## Our conversation so far");
+      for (const m of thread) lines.push("", `${m.kind === "ai" ? m.name : "Me"}:`, m.md.trim());
+    }
+    if (showOthers) {
+      for (const o of submittedOthers) {
+        lines.push("", `## ${o.name}'s feedback`);
+        if (o.reactions.length) lines.push(`Reactions: ${REACTION_TEXT(o.reactions)}`);
+        if (o.score !== null) lines.push(`Score: ${o.score}/10`);
+        if (o.comment.trim()) lines.push(`Note: ${o.comment.trim()}`);
+        for (const m of o.replies) lines.push("", `${m.kind === "ai" ? m.name : o.name}:`, m.md.trim());
+      }
+    }
+    return lines.join("\n");
+  }
   const statusText =
     status === "saving" ? "Saving…" : status === "saved" ? "✓ Saved" : status === "error" ? "Couldn’t save. Check your connection and try again." : "";
 
@@ -191,7 +349,14 @@ export default function FeedbackPanel({
           </button>
         )}
       </div>
-      <Thread replies={replies} current={comment} whose="your" />
+      <Thread items={thread} current={comment} whose="your" />
+      {thread.some((m) => m.kind === "ai") && (
+        <Composer
+          conceptId={conceptId}
+          to={[...thread].reverse().find((m) => m.kind === "ai")!.name}
+          onSent={(m) => setThread((t) => [...t, m])}
+        />
+      )}
 
       {showOthers ? (
         <div className="others">
@@ -213,7 +378,7 @@ export default function FeedbackPanel({
                     </span>
                   )}
                   {o.comment.trim() && <p className="c">{o.comment}</p>}
-                  <Thread replies={o.replies} current={o.comment} whose={`${o.name}’s`} />
+                  <Thread items={o.replies} current={o.comment} whose={`${o.name}’s`} />
                 </div>
               );
             })
@@ -224,6 +389,7 @@ export default function FeedbackPanel({
           {submittedOthers.map((o) => o.name).join(" and ")} has reacted. React first, or tap to reveal now.
         </button>
       ) : null}
+      {conceptText && <Discuss text={discussText} />}
     </section>
   );
 }

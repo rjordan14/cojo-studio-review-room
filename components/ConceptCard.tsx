@@ -1,6 +1,6 @@
 import Link from "next/link";
-import FeedbackPanel from "@/components/FeedbackPanel";
-import { renderMarkdown, renderNotes, bodyWithoutTitle } from "@/lib/markdown";
+import FeedbackPanel, { type ThreadItem } from "@/components/FeedbackPanel";
+import { renderMarkdown, renderNotes, bodyWithoutTitle, hideAuthorLabels } from "@/lib/markdown";
 import { AUTHOR_NAME } from "@/lib/replies";
 import { nameOf, peersOf, type Reviewer } from "@/lib/reviewers";
 import type { Concept } from "@/lib/concepts";
@@ -17,19 +17,37 @@ export function isReviewed(c: Concept, me: Reviewer) {
   return !!f && ((f.reactions?.length ?? 0) > 0 || f.comment.trim().length > 0 || f.score != null);
 }
 
-// Replies to one reviewer's note, rendered on the server (Markdown with raw
-// HTML escaped) so the browser only receives safe HTML.
-function threadFor(c: Concept, email: string) {
-  return (c.replies || [])
+// One reviewer's conversation under their note: the AI replies (Markdown
+// rendered on the server with raw HTML escaped, so the browser only gets
+// safe HTML) and the reviewer's follow-ups, in time order.
+function threadFor(c: Concept, email: string, meEmail: string): ThreadItem[] {
+  const replies: ThreadItem[] = (c.replies || [])
     .filter((r) => r.reviewer === email)
-    .map((r) => ({ id: r.id, name: AUTHOR_NAME[r.author] || r.author, html: renderNotes(r.body_md), commentSeen: r.comment_seen, at: r.created_at }));
+    .map((r) => ({ id: `r-${r.id}`, kind: "ai", name: AUTHOR_NAME[r.author] || r.author, html: renderNotes(r.body_md), md: r.body_md, commentSeen: r.comment_seen, at: r.created_at }));
+  const ups: ThreadItem[] = (c.followups || [])
+    .filter((m) => m.reviewer === email)
+    .map((m) => ({ id: `f-${m.id}`, kind: "reviewer", name: email === meEmail ? "You" : nameOf(email), md: m.body, at: m.created_at }));
+  return [...replies, ...ups].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+}
+
+// The concept as plain Markdown for the "Discuss with…" buttons (without the
+// labels that would reveal which AI wrote it).
+function conceptForChat(c: Concept): string {
+  return [
+    `# ${c.title}`,
+    c.logline ? `Logline: ${c.logline}` : "",
+    c.category ? `Category: ${c.category}` : "",
+    [c.bold_swing ? "Bold Swing" : "", c.ip_backed ? "IP & Audience-Backed" : ""].filter(Boolean).join(", "),
+    "",
+    hideAuthorLabels(bodyWithoutTitle(c.body_md)).trim(),
+  ].filter((l, i) => l !== "" || i === 4).join("\n");
 }
 
 export default function ConceptCard({ c, me, open = false, showDate = false }: { c: Concept; me: Reviewer; open?: boolean; showDate?: boolean }) {
   const mine = myFeedback(c, me);
   const others = peersOf(me).map((p) => {
     const f = c.feedback.find((x) => x.reviewer === p.email);
-    return { name: nameOf(p.email), reactions: f?.reactions ?? [], comment: f?.comment ?? "", score: f?.score ?? null, replies: threadFor(c, p.email) };
+    return { name: nameOf(p.email), reactions: f?.reactions ?? [], comment: f?.comment ?? "", score: f?.score ?? null, replies: threadFor(c, p.email, me.email) };
   });
   const reviewed = isReviewed(c, me);
   return (
@@ -55,7 +73,9 @@ export default function ConceptCard({ c, me, open = false, showDate = false }: {
         title={c.title}
         initial={{ reactions: mine?.reactions ?? [], comment: mine?.comment ?? "", score: mine?.score ?? null }}
         others={others}
-        replies={threadFor(c, me.email)}
+        replies={threadFor(c, me.email, me.email)}
+        meName={me.name}
+        conceptText={conceptForChat(c)}
       />
     </article>
   );

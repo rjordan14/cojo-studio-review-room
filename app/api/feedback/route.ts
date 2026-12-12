@@ -77,10 +77,13 @@ export async function GET(req: Request) {
             f.reviewer, f.reactions, f.score, f.comment, f.created_at, f.updated_at,
             COALESCE((SELECT json_agg(json_build_object('id', r.id, 'author', r.author, 'body_md', r.body_md,
                         'comment_seen', r.comment_seen, 'created_at', r.created_at, 'updated_at', r.updated_at) ORDER BY r.created_at)
-                      FROM feedback_replies r WHERE r.concept_id = f.concept_id AND r.reviewer = f.reviewer), '[]') AS replies
+                      FROM feedback_replies r WHERE r.concept_id = f.concept_id AND r.reviewer = f.reviewer), '[]') AS replies,
+            COALESCE((SELECT json_agg(json_build_object('body', m.body, 'created_at', m.created_at) ORDER BY m.created_at)
+                      FROM feedback_followups m WHERE m.concept_id = f.concept_id AND m.reviewer = f.reviewer), '[]') AS follow_ups
      FROM feedback f JOIN concepts c ON c.id = f.concept_id
      WHERE f.reviewer = ANY($1) AND (cardinality(f.reactions) > 0 OR f.comment <> '' OR f.score IS NOT NULL)
-       AND ($2::timestamptz IS NULL OR f.updated_at >= $2::timestamptz)
+       AND ($2::timestamptz IS NULL OR f.updated_at >= $2::timestamptz
+            OR EXISTS (SELECT 1 FROM feedback_followups m WHERE m.concept_id = f.concept_id AND m.reviewer = f.reviewer AND m.created_at >= $2::timestamptz))
      ORDER BY f.updated_at DESC`,
     [real, since && !isNaN(Date.parse(since)) ? since : null],
   );

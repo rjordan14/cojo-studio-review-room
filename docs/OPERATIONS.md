@@ -22,7 +22,7 @@ Every push to `main` deploys. The build runs `scripts/migrate.mjs` first, which 
 | ~6:00 | Claude, scheduled task "Daily Discovery - Claude" | Reads the Review Room feedback API, writes five concepts, saves "Daily Discovery - Claude - YYYY-MM-DD" to the Idea Vault in Drive, publishes them (`publisher: claude-morning`). |
 | 7:00 | ChatGPT | Writes five concepts and saves "Daily Discovery - ChatGPT - YYYY-MM-DD" to the Idea Vault. ChatGPT no longer sends email. It may also publish its batch directly with the publish API. |
 | 7:35, 8:35 and in the afternoon | Claude, scheduled task "Review Room Publisher" | Imports both batches from the Idea Vault (each AI's original document) and publishes them (`publisher: chatgpt-batch-relay`). Re-publishing a batch that's already in changes nothing. |
-| ~6:50 and 2:50 p.m. | Claude, scheduled task "Review Room Replies - Claude" | Answers reviewers' notes on Claude's concepts and imports ChatGPT's replies from "Review Room Replies - ChatGPT - YYYY-MM-DD" in Feedback & Learning. See `docs/REPLIES.md`. |
+| Hourly, 6:50 a.m. to 9:50 p.m. | Claude, scheduled task "Review Room Replies - Claude" | Answers reviewers' notes and follow-ups on Claude's concepts. At 6:50 saves "Review Room - Waiting for ChatGPT - YYYY-MM-DD"; every run imports ChatGPT's "Review Room Replies - ChatGPT - YYYY-MM-DD". See `docs/REPLIES.md`. |
 | As soon as both batches are in | The Review Room | Sends the daily email with the complete anonymous collection. See `docs/EMAIL.md`. |
 | 9:00 deadline, then 1:00 and 5:00 p.m. | The Review Room (Vercel Cron) | Sends the email with whatever has arrived if it hasn't gone out, retries failures, sends late concepts as an update. |
 

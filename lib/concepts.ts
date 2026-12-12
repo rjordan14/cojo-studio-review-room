@@ -1,7 +1,7 @@
 import "server-only";
 import { q } from "@/lib/db";
 import { peersOf, type Reviewer } from "@/lib/reviewers";
-import type { Reply } from "@/lib/replies";
+import type { FollowUp, Reply } from "@/lib/replies";
 
 export const REACTIONS = [
   { key: "love", emoji: "❤️", label: "Love it" },
@@ -36,6 +36,7 @@ export type Concept = {
   completeness: string;
   feedback: Feedback[];
   replies: Reply[];
+  followups: FollowUp[];
 };
 
 // Concept columns safe to send to a reviewer's browser. Authorship (author,
@@ -54,7 +55,9 @@ const FB_AGG = `COALESCE(json_agg(json_build_object('reviewer', f.reviewer, 'rea
 function repliesAgg(param: string) {
   return `COALESCE((SELECT json_agg(json_build_object('id', r.id, 'reviewer', r.reviewer, 'author', r.author, 'body_md', r.body_md,
     'comment_seen', r.comment_seen, 'created_at', r.created_at, 'updated_at', r.updated_at) ORDER BY r.created_at)
-    FROM feedback_replies r WHERE r.concept_id = c.id AND r.reviewer = ANY(${param})), '[]') AS replies`;
+    FROM feedback_replies r WHERE r.concept_id = c.id AND r.reviewer = ANY(${param})), '[]') AS replies,
+  COALESCE((SELECT json_agg(json_build_object('id', m.id::text, 'reviewer', m.reviewer, 'body', m.body, 'created_at', m.created_at)
+    ORDER BY m.created_at) FROM feedback_followups m WHERE m.concept_id = c.id AND m.reviewer = ANY(${param})), '[]') AS followups`;
 }
 
 export function todayCT(): string {

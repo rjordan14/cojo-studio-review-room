@@ -147,7 +147,7 @@ export async function repliesSection(date: string): Promise<RepliesSection | und
     const since = last[0]?.t || new Date(Date.now() - 24 * 3600 * 1000).toISOString();
     const [items, waitingQuestions] = await Promise.all([repliesSince(since), waitingQuestionCount()]);
     return {
-      items: items.map((r) => ({ public_id: r.public_id, title: r.title, author: r.author, reviewer_name: nameOf(r.reviewer) })),
+      items: items.map((r) => ({ public_id: r.public_id, title: r.title, author: r.author, reviewer_name: nameOf(r.reviewer), count: r.count })),
       waitingQuestions,
     };
   } catch {

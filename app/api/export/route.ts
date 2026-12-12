@@ -12,7 +12,7 @@ export async function GET(req: Request) {
   if (!me && !bearerOk(req, "FEEDBACK_TOKEN")) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
-  const [concepts, feedback, history, publishes, replies] = await Promise.all([
+  const [concepts, feedback, history, publishes, replies, followups] = await Promise.all([
     q(`SELECT id, public_id, to_char(concept_date,'YYYY-MM-DD') AS concept_date, author, title, category, logline,
               body_md, sections, bold_swing, ip_backed, ads_id, legacy_id, review_labels, completeness, sources, meta,
               created_at, updated_at FROM concepts ORDER BY concept_date, public_id`),
@@ -20,9 +20,10 @@ export async function GET(req: Request) {
     q(`SELECT * FROM feedback_history ORDER BY id`),
     q(`SELECT * FROM publish_log ORDER BY id`),
     q(`SELECT * FROM feedback_replies ORDER BY created_at`),
+    q(`SELECT * FROM feedback_followups ORDER BY created_at`),
   ]);
   const body = JSON.stringify(
-    { exported_at: new Date().toISOString(), concepts, feedback, feedback_history: history, feedback_replies: replies, publish_log: publishes },
+    { exported_at: new Date().toISOString(), concepts, feedback, feedback_history: history, feedback_replies: replies, feedback_followups: followups, publish_log: publishes },
     null,
     1,
   );

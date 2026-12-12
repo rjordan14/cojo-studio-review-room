@@ -151,3 +151,16 @@ CREATE TABLE IF NOT EXISTS feedback_replies (
 );
 CREATE INDEX IF NOT EXISTS feedback_replies_thread_idx ON feedback_replies (concept_id, reviewer);
 CREATE INDEX IF NOT EXISTS feedback_replies_created_idx ON feedback_replies (created_at DESC)
+;
+
+-- v7: reviewers can answer an AI reply, so a note becomes a conversation.
+-- One thread per reviewer per concept: the note, then replies and
+-- follow-ups in time order. Follow-ups are sent explicitly (no autosave).
+CREATE TABLE IF NOT EXISTS feedback_followups (
+  id          bigserial PRIMARY KEY,
+  concept_id  text NOT NULL REFERENCES concepts(id) ON DELETE RESTRICT,
+  reviewer    text NOT NULL,                  -- the reviewer who wrote it (email, lower case)
+  body        text NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS feedback_followups_thread_idx ON feedback_followups (concept_id, reviewer, created_at)

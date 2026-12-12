@@ -22,11 +22,12 @@ export type RenderInput = {
 // concept, never the text (each reviewer's note stays hidden from the other
 // reviewer until they react, and the email goes to both).
 export type RepliesSection = {
-  items: { public_id: string; title: string; author: string; reviewer_name: string }[];
+  items: { public_id: string; title: string; author: string; reviewer_name: string; count?: number }[];
   waitingQuestions: number;
 };
 const AI_NAME: Record<string, string> = { claude: "Claude", chatgpt: "ChatGPT" };
 const MAX_REPLY_LINES = 25;
+const times = (n?: number) => (n && n > 1 ? ` (${n} replies)` : "");
 
 export type RenderedEmail = { subject: string; html: string; text: string };
 
@@ -138,7 +139,7 @@ ${c.category ? `<p style="margin:0 0 12px;font-size:13px;color:#5b5b66">${esc(c.
 <h2 style="font-size:18px;margin:0 0 6px;color:#1b1b1f">Replies to your feedback</h2>
 ${replyLines.length
   ? `<ul style="margin:0 0 8px;padding-left:20px;line-height:1.55">${replyLines
-      .map((r) => `<li style="margin:0 0 4px">${esc(AI_NAME[r.author] || r.author)} answered ${esc(r.reviewer_name)}’s note on <a href="${esc(`${i.baseUrl}/concept/${r.public_id}`)}" style="color:#3b5bdb">${esc(r.title)}</a></li>`)
+      .map((r) => `<li style="margin:0 0 4px">${esc(AI_NAME[r.author] || r.author)} answered ${esc(r.reviewer_name)}’s note on <a href="${esc(`${i.baseUrl}/concept/${r.public_id}`)}" style="color:#3b5bdb">${esc(r.title)}</a>${times(r.count)}</li>`)
       .join("")}</ul>${moreReplies > 0 ? `<p style="margin:0 0 8px">And ${moreReplies} more.</p>` : ""}`
   : `<p style="margin:0 0 8px">No new replies since the last briefing.</p>`}
 ${waitingLine ? `<p style="margin:0 0 8px;color:#5b5b66">${esc(waitingLine)}</p>` : ""}
@@ -178,7 +179,7 @@ ${i.concepts.length ? button(day, "Review today's ideas") : ""}
         "=".repeat(60),
         "Replies to your feedback",
         ...(replyLines.length
-          ? replyLines.map((r) => `- ${AI_NAME[r.author] || r.author} answered ${r.reviewer_name}’s note on ${r.title}: ${i.baseUrl}/concept/${r.public_id}`)
+          ? replyLines.map((r) => `- ${AI_NAME[r.author] || r.author} answered ${r.reviewer_name}’s note on ${r.title}${times(r.count)}: ${i.baseUrl}/concept/${r.public_id}`)
           : ["No new replies since the last briefing."]),
         ...(moreReplies > 0 ? [`And ${moreReplies} more.`] : []),
         ...(waitingLine ? [waitingLine] : []),
