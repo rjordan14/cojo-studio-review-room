@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { SCORE_ANCHORS, scoreMeaning } from "@/lib/scale";
+import { composeDiscuss, fitForLink, type DiscussParts } from "@/lib/discuss";
 
 const REACTIONS = [
   { key: "love", emoji: "❤️", label: "Love it" },
@@ -115,29 +116,44 @@ const CHAT_APPS = [
   { name: "ChatGPT", url: "https://chatgpt.com/" },
 ];
 
-// Copies the concept and the feedback so far, then opens Claude or ChatGPT
-// in a new tab to talk it through live on your own subscription. Those chats
-// are not saved here.
-function Discuss({ text }: { text: () => string }) {
-  const [copied, setCopied] = useState<string | null>(null);
+// Opens Claude or ChatGPT in a new tab with the concept and the feedback so
+// far already in the message box (not sent), to talk it through live on your
+// own subscription. The full text is also copied, in case the box is empty
+// or the link version had to be shortened. Those chats are not saved here.
+function Discuss({ parts }: { parts: () => DiscussParts }) {
+  const [status, setStatus] = useState("");
   const [fallback, setFallback] = useState<string | null>(null);
-  function go(app: (typeof CHAT_APPS)[number]) {
-    const t = text();
-    // Start the copy while this page still has focus, then open the app.
-    const copying = navigator.clipboard?.writeText(t);
-    window.open(app.url, "_blank", "noopener");
-    if (!copying) {
-      setFallback(t);
-      return;
-    }
-    copying.then(
-      () => {
-        setFallback(null);
-        setCopied(app.name);
-      },
-      () => setFallback(t),
-    );
+
+  function copy(full: string, onDone: (ok: boolean) => void) {
+    const copying = navigator.clipboard?.writeText(full);
+    if (!copying) return onDone(false);
+    copying.then(() => onDone(true), () => onDone(false));
   }
+
+  function go(app: (typeof CHAT_APPS)[number]) {
+    const p = parts();
+    const full = composeDiscuss(p);
+    const link = fitForLink(p, app.url);
+    // Start the copy while this page still has focus, then open the app.
+    copy(full, (ok) => {
+      setFallback(ok ? null : full);
+      setStatus(
+        link.shortened
+          ? `Opened ${app.name} with a shortened version: the whole concept is too long for a link. ${ok ? `The full version is on your clipboard; paste it in instead if you want ${app.name} to see everything.` : "Copy the full version below if you want it to see everything."}`
+          : `Opened ${app.name} with the concept and your feedback filled in. Check it and press send.${ok ? " It’s also on your clipboard, in case the box is empty." : ""}`,
+      );
+    });
+    window.open(`${app.url}?q=${encodeURIComponent(link.text)}`, "_blank", "noopener");
+  }
+
+  function copyOnly() {
+    const full = composeDiscuss(parts());
+    copy(full, (ok) => {
+      setFallback(ok ? null : full);
+      setStatus(ok ? "Copied the concept and your feedback. Paste it into any chat." : "");
+    });
+  }
+
   return (
     <div className="discuss">
       <p className="fb-label" style={{ margin: "0 0 8px" }}>
@@ -149,11 +165,13 @@ function Discuss({ text }: { text: () => string }) {
             Discuss with {a.name} ↗
           </button>
         ))}
+        <button type="button" className="btn ghost small" onClick={copyOnly}>
+          Copy
+        </button>
       </div>
       <p className="discuss-hint" role="status" aria-live="polite">
-        {copied
-          ? `Copied the concept and your feedback. Paste it into ${copied} to start.`
-          : "Copies the concept and your feedback, then opens the app. Those chats aren’t saved here: paste anything worth keeping into your note or a reply."}
+        {status ||
+          "Opens the app with the concept and your feedback already in the message box. Those chats aren’t saved here: paste anything worth keeping into your note or a reply."}
       </p>
       {fallback && (
         <div className="discuss-fallback">
@@ -258,35 +276,37 @@ export default function FeedbackPanel({
   const submittedOthers = others.filter((o) => o.reactions.length || o.comment.trim() || o.score !== null);
   const showOthers = reviewed || revealed;
 
-  // What the "Discuss with…" buttons copy: the concept, your feedback and
-  // conversation so far, and the other reviewer's feedback only when it is
-  // already visible to you.
-  function discussText(): string {
+  // What the "Discuss with…" buttons hand over: the concept, your feedback
+  // and conversation so far, and the other reviewer's feedback only when it
+  // is already visible to you.
+  function discussParts(): DiscussParts {
     const who = meName || "one of the two people";
-    const lines = [
-      `I'm ${who}, one of the two people running CoJo Studio, a small unscripted TV development studio. Below is a concept from our Review Room and our feedback on it so far. Let's talk it through: answer my questions, pressure-test it honestly, and suggest concrete ways to make it a stronger, more sellable series. Keep it conversational.`,
-      "",
-      conceptText,
-      "",
-      "## My feedback",
-      reactions.length ? `Reactions: ${REACTION_TEXT(reactions)}` : "Reactions: none yet",
-      score !== null ? `Score: ${score}/10 (10 = I'd pitch this tomorrow; 8 = worth developing now; 6 = something here, not there yet; 4 = not for us; 2 = hard pass)` : "Score: not scored",
-      comment.trim() ? `My note: ${comment.trim()}` : "My note: none yet",
-    ];
-    if (thread.length) {
-      lines.push("", "## Our conversation so far");
-      for (const m of thread) lines.push("", `${m.kind === "ai" ? m.name : "Me"}:`, m.md.trim());
-    }
-    if (showOthers) {
-      for (const o of submittedOthers) {
-        lines.push("", `## ${o.name}'s feedback`);
-        if (o.reactions.length) lines.push(`Reactions: ${REACTION_TEXT(o.reactions)}`);
-        if (o.score !== null) lines.push(`Score: ${o.score}/10`);
-        if (o.comment.trim()) lines.push(`Note: ${o.comment.trim()}`);
-        for (const m of o.replies) lines.push("", `${m.kind === "ai" ? m.name : o.name}:`, m.md.trim());
-      }
-    }
-    return lines.join("\n");
+    const split = conceptText.indexOf("\n\n");
+    const convo = thread.map((m) => `${m.kind === "ai" ? m.name : "Me"}:\n${m.md.trim()}`);
+    const otherBlocks = showOthers
+      ? submittedOthers.map((o) =>
+          [
+            `## ${o.name}'s feedback`,
+            o.reactions.length ? `Reactions: ${REACTION_TEXT(o.reactions)}` : "",
+            o.score !== null ? `Score: ${o.score}/10` : "",
+            o.comment.trim() ? `Note: ${o.comment.trim()}` : "",
+            ...o.replies.map((m) => `\n${m.kind === "ai" ? m.name : o.name}:\n${m.md.trim()}`),
+          ].filter(Boolean).join("\n"),
+        )
+      : [];
+    return {
+      intro: `I'm ${who}, one of the two people running CoJo Studio, a small unscripted TV development studio. Below is a concept from our Review Room and our feedback on it so far. Let's talk it through: answer my questions, pressure-test it honestly, and suggest concrete ways to make it a stronger, more sellable series. Keep it conversational.`,
+      conceptHead: split >= 0 ? conceptText.slice(0, split) : conceptText,
+      conceptBody: split >= 0 ? conceptText.slice(split + 2).trim() : "",
+      feedback: [
+        "## My feedback",
+        reactions.length ? `Reactions: ${REACTION_TEXT(reactions)}` : "Reactions: none yet",
+        score !== null ? `Score: ${score}/10 (10 = I'd pitch this tomorrow; 8 = worth developing now; 6 = something here, not there yet; 4 = not for us; 2 = hard pass)` : "Score: not scored",
+        comment.trim() ? `My note: ${comment.trim()}` : "My note: none yet",
+      ].join("\n"),
+      convo,
+      others: otherBlocks,
+    };
   }
   const statusText =
     status === "saving" ? "Saving…" : status === "saved" ? "✓ Saved" : status === "error" ? "Couldn’t save. Check your connection and try again." : "";
@@ -389,7 +409,7 @@ export default function FeedbackPanel({
           {submittedOthers.map((o) => o.name).join(" and ")} has reacted. React first, or tap to reveal now.
         </button>
       ) : null}
-      {conceptText && <Discuss text={discussText} />}
+      {conceptText && <Discuss parts={discussParts} />}
     </section>
   );
 }
