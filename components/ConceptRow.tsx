@@ -11,6 +11,9 @@ export default function ConceptRow({ c, me }: { c: Concept; me: Reviewer }) {
       score: f.score,
     }));
   const comments = c.feedback.filter((f) => f.comment.trim()).length;
+  // Only replies to your own note: replies to the other reviewer stay with
+  // their feedback, which is hidden until you react.
+  const toMe = (c.replies || []).filter((r) => r.reviewer === me.email).length;
   return (
     <Link className="row" href={`/concept/${c.public_id}`}>
       <div>
@@ -23,6 +26,7 @@ export default function ConceptRow({ c, me }: { c: Concept; me: Reviewer }) {
           {c.ip_backed && <span className="tag ip">IP &amp; Audience</span>}
           {c.completeness === "summary" && <span className="tag summary">Summary record</span>}
           {comments > 0 && <span>· 💬 {comments}</span>}
+          {toMe > 0 && <span title="Replies to your note">· ↩ {toMe} {toMe === 1 ? "reply" : "replies"}</span>}
         </div>
       </div>
       <div className="rxs" aria-label="Reactions">

@@ -15,7 +15,18 @@ export type RenderInput = {
   concepts: CollectionConcept[];
   complete: boolean; // both batches present
   totalForDay: number; // for updates: how many concepts the day now has
+  replies?: RepliesSection; // daily and empty emails only
 };
+
+// New replies since the last daily email: who answered whom on which
+// concept, never the text (each reviewer's note stays hidden from the other
+// reviewer until they react, and the email goes to both).
+export type RepliesSection = {
+  items: { public_id: string; title: string; author: string; reviewer_name: string }[];
+  waitingQuestions: number;
+};
+const AI_NAME: Record<string, string> = { claude: "Claude", chatgpt: "ChatGPT" };
+const MAX_REPLY_LINES = 25;
 
 export type RenderedEmail = { subject: string; html: string; text: string };
 
@@ -115,6 +126,24 @@ ${c.category ? `<p style="margin:0 0 12px;font-size:13px;color:#5b5b66">${esc(c.
 </div>`;
     })
     .join("\n");
+  const rs = i.kind !== "update" ? i.replies : undefined;
+  const replyLines = (rs?.items || []).slice(0, MAX_REPLY_LINES);
+  const moreReplies = (rs?.items.length || 0) - replyLines.length;
+  const showReplies = !!rs && (rs.items.length > 0 || rs.waitingQuestions > 0);
+  const waitingLine = rs && rs.waitingQuestions > 0
+    ? `${rs.waitingQuestions} question${rs.waitingQuestions === 1 ? " is" : "s are"} still waiting for an answer.`
+    : "";
+  const repliesHtml = showReplies
+    ? `<div style="border-top:2px solid #1b1b1f;padding:16px 0 4px;margin-top:22px">
+<h2 style="font-size:18px;margin:0 0 6px;color:#1b1b1f">Replies to your feedback</h2>
+${replyLines.length
+  ? `<ul style="margin:0 0 8px;padding-left:20px;line-height:1.55">${replyLines
+      .map((r) => `<li style="margin:0 0 4px">${esc(AI_NAME[r.author] || r.author)} answered ${esc(r.reviewer_name)}’s note on <a href="${esc(`${i.baseUrl}/concept/${r.public_id}`)}" style="color:#3b5bdb">${esc(r.title)}</a></li>`)
+      .join("")}</ul>${moreReplies > 0 ? `<p style="margin:0 0 8px">And ${moreReplies} more.</p>` : ""}`
+  : `<p style="margin:0 0 8px">No new replies since the last briefing.</p>`}
+${waitingLine ? `<p style="margin:0 0 8px;color:#5b5b66">${esc(waitingLine)}</p>` : ""}
+</div>`
+    : "";
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(subject)}</title></head>
 <body style="margin:0;padding:0;background:#f4f4f6">
 <div style="max-width:680px;margin:0 auto;padding:20px 16px;background:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1b1b1f">
@@ -123,6 +152,7 @@ ${c.category ? `<p style="margin:0 0 12px;font-size:13px;color:#5b5b66">${esc(c.
 <p style="margin:0 0 4px;line-height:1.5">${esc(status)}</p>
 ${button(day, i.kind === "empty" ? "Open the Review Room" : "Review today's ideas")}
 ${index}
+${repliesHtml}
 ${cards}
 ${i.concepts.length ? button(day, "Review today's ideas") : ""}
 <p style="margin:22px 0 0;font-size:12px;color:#8a8a94;line-height:1.5">Delivered automatically by the CoJo Studio Review Room. Authorship stays hidden until review. Reactions and comments are saved in the Review Room, not by replying to this email.</p>
@@ -143,6 +173,18 @@ ${i.concepts.length ? button(day, "Review today's ideas") : ""}
       `React: ${i.baseUrl}/concept/${c.public_id}`,
     ].filter((l, idx) => l !== "" || idx === 5 || idx === 7).join("\n"))
     .join("\n\n");
+  const repliesText = showReplies
+    ? [
+        "=".repeat(60),
+        "Replies to your feedback",
+        ...(replyLines.length
+          ? replyLines.map((r) => `- ${AI_NAME[r.author] || r.author} answered ${r.reviewer_name}’s note on ${r.title}: ${i.baseUrl}/concept/${r.public_id}`)
+          : ["No new replies since the last briefing."]),
+        ...(moreReplies > 0 ? [`And ${moreReplies} more.`] : []),
+        ...(waitingLine ? [waitingLine] : []),
+        "",
+      ].join("\n")
+    : "";
   const text = [
     `CoJo Studio · ${head} · ${longDate(i.date)}`,
     "",
@@ -150,6 +192,7 @@ ${i.concepts.length ? button(day, "Review today's ideas") : ""}
     "",
     `Review today's ideas: ${day}`,
     "",
+    ...(repliesText ? [repliesText] : []),
     textCards,
     "",
     i.concepts.length ? `Review today's ideas: ${day}` : "",

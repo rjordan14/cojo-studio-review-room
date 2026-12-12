@@ -1,6 +1,7 @@
 import Link from "next/link";
 import FeedbackPanel from "@/components/FeedbackPanel";
-import { renderMarkdown, bodyWithoutTitle } from "@/lib/markdown";
+import { renderMarkdown, renderNotes, bodyWithoutTitle } from "@/lib/markdown";
+import { AUTHOR_NAME } from "@/lib/replies";
 import { nameOf, peersOf, type Reviewer } from "@/lib/reviewers";
 import type { Concept } from "@/lib/concepts";
 
@@ -16,11 +17,19 @@ export function isReviewed(c: Concept, me: Reviewer) {
   return !!f && ((f.reactions?.length ?? 0) > 0 || f.comment.trim().length > 0 || f.score != null);
 }
 
+// Replies to one reviewer's note, rendered on the server (Markdown with raw
+// HTML escaped) so the browser only receives safe HTML.
+function threadFor(c: Concept, email: string) {
+  return (c.replies || [])
+    .filter((r) => r.reviewer === email)
+    .map((r) => ({ id: r.id, name: AUTHOR_NAME[r.author] || r.author, html: renderNotes(r.body_md), commentSeen: r.comment_seen, at: r.created_at }));
+}
+
 export default function ConceptCard({ c, me, open = false, showDate = false }: { c: Concept; me: Reviewer; open?: boolean; showDate?: boolean }) {
   const mine = myFeedback(c, me);
   const others = peersOf(me).map((p) => {
     const f = c.feedback.find((x) => x.reviewer === p.email);
-    return { name: nameOf(p.email), reactions: f?.reactions ?? [], comment: f?.comment ?? "", score: f?.score ?? null };
+    return { name: nameOf(p.email), reactions: f?.reactions ?? [], comment: f?.comment ?? "", score: f?.score ?? null, replies: threadFor(c, p.email) };
   });
   const reviewed = isReviewed(c, me);
   return (
@@ -46,6 +55,7 @@ export default function ConceptCard({ c, me, open = false, showDate = false }: {
         title={c.title}
         initial={{ reactions: mine?.reactions ?? [], comment: mine?.comment ?? "", score: mine?.score ?? null }}
         others={others}
+        replies={threadFor(c, me.email)}
       />
     </article>
   );

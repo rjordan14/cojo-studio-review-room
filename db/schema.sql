@@ -131,3 +131,23 @@ CREATE INDEX IF NOT EXISTS market_items_date_idx ON market_items (published_on D
 -- v5: an optional 1 to 10 score per reviewer per concept (null = not scored).
 ALTER TABLE feedback ADD COLUMN IF NOT EXISTS score smallint CHECK (score BETWEEN 1 AND 10);
 ALTER TABLE feedback_history ADD COLUMN IF NOT EXISTS score smallint
+;
+
+-- v6: replies from the AI partners to reviewers' written notes, signed by
+-- name. A reply records the note exactly as it read when answered
+-- (comment_seen), so a note edited later shows as waiting again.
+ALTER TABLE feedback ADD COLUMN IF NOT EXISTS comment_updated_at timestamptz;
+UPDATE feedback SET comment_updated_at = updated_at WHERE comment <> '' AND comment_updated_at IS NULL;
+CREATE TABLE IF NOT EXISTS feedback_replies (
+  id            text PRIMARY KEY,               -- stable key chosen by the author, e.g. claude-CJ-261211-7047-ryan-1
+  concept_id    text NOT NULL REFERENCES concepts(id) ON DELETE RESTRICT,
+  reviewer      text NOT NULL,                  -- whose note this answers (email, lower case)
+  author        text NOT NULL CHECK (author IN ('claude','chatgpt')),
+  body_md       text NOT NULL,
+  comment_seen  text NOT NULL DEFAULT '',       -- the note exactly as it read when answered
+  publisher     text NOT NULL DEFAULT '',
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS feedback_replies_thread_idx ON feedback_replies (concept_id, reviewer);
+CREATE INDEX IF NOT EXISTS feedback_replies_created_idx ON feedback_replies (created_at DESC)

@@ -12,7 +12,39 @@ const REACTIONS = [
 ] as const;
 
 type Mine = { reactions: string[]; comment: string; score: number | null };
-type Other = { name: string; reactions: string[]; comment: string; score: number | null };
+export type ThreadReply = { id: string; name: string; html: string; commentSeen: string; at: string };
+type Other = { name: string; reactions: string[]; comment: string; score: number | null; replies: ThreadReply[] };
+
+const when = (iso: string) =>
+  new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+// The AI partners' replies to one reviewer's note, signed by name. A reply
+// written for an earlier version of the note says so and shows that version.
+function Thread({ replies, current, whose }: { replies: ThreadReply[]; current: string; whose: string }) {
+  if (!replies.length) return null;
+  return (
+    <div className="thread" aria-label={`Replies to ${whose} note`}>
+      {replies.map((r) => {
+        const earlier = r.commentSeen.trim() !== current.trim();
+        return (
+          <div className="reply" key={r.id}>
+            <p className="reply-head">
+              <span className="reply-name">{r.name}</span>
+              <span className="reply-when">replied {when(r.at)}</span>
+            </p>
+            {earlier && (
+              <details className="reply-earlier">
+                <summary>Answers an earlier version of {whose} note</summary>
+                <p>{r.commentSeen}</p>
+              </details>
+            )}
+            <div className="prose reply-body" dangerouslySetInnerHTML={{ __html: r.html }} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 type Status = "idle" | "saving" | "saved" | "error";
 
 export default function FeedbackPanel({
@@ -20,12 +52,14 @@ export default function FeedbackPanel({
   title,
   initial,
   others,
+  replies = [],
   onReviewedChange,
 }: {
   conceptId: string;
   title: string;
   initial: Mine;
   others: Other[];
+  replies?: ThreadReply[];
   onReviewedChange?: (reviewed: boolean) => void;
 }) {
   const [reactions, setReactions] = useState<string[]>(initial.reactions);
@@ -157,6 +191,7 @@ export default function FeedbackPanel({
           </button>
         )}
       </div>
+      <Thread replies={replies} current={comment} whose="your" />
 
       {showOthers ? (
         <div className="others">
@@ -178,6 +213,7 @@ export default function FeedbackPanel({
                     </span>
                   )}
                   {o.comment.trim() && <p className="c">{o.comment}</p>}
+                  <Thread replies={o.replies} current={o.comment} whose={`${o.name}’s`} />
                 </div>
               );
             })

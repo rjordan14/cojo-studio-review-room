@@ -141,6 +141,23 @@ if (fbToken) {
   ok(r.ok && !JSON.stringify(j).includes("review-room.invalid"), "AI feedback API works and excludes test reviewers");
 }
 
+// Replies API: token required, test accounts never listed or answerable.
+const pubToken = process.env.PUBLISH_TOKEN;
+ok((await fetch(base + "/api/replies")).status === 401, "anonymous replies API refused");
+if (pubToken) {
+  const auth = { authorization: `Bearer ${pubToken}` };
+  const r = await fetch(base + "/api/replies?author=claude", { headers: auth });
+  const j = await r.json();
+  ok(r.ok && Array.isArray(j.waiting) && !JSON.stringify(j).includes("review-room.invalid"), "replies API works and excludes test reviewers");
+  const post = await fetch(base + "/api/replies", {
+    method: "POST",
+    headers: { ...auth, "content-type": "application/json" },
+    body: JSON.stringify({ publisher: "e2e", replies: [{ id: "e2e-reply-1", concept_id: c1, reviewer: "test-a@review-room.invalid", author: "claude", body_md: "e2e", comment_seen: "" }] }),
+  });
+  const pj = await post.json();
+  ok(post.ok && pj.rejected === 1 && pj.inserted === 0, "a reply to a test reviewer's note is refused");
+}
+
 // Cleanup: clear everything the test reviewers set.
 for (const [jar, c] of [[A, c1], [A, c2], [B, c1], [B, c2], [B, c3]]) await save(jar, { conceptId: c, reactions: [], comment: "" });
 ok((await count(A, "comments=1")) === 0, "cleanup cleared test comments");

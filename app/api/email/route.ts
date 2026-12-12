@@ -4,7 +4,7 @@ import { bearerOk, currentReviewer } from "@/lib/session";
 import { todayCT } from "@/lib/concepts";
 import { dailyCollection } from "@/lib/collection";
 import { renderEmail } from "@/lib/email/render";
-import { baseUrl, deliverDigest, emailLog } from "@/lib/digest";
+import { baseUrl, deliverDigest, emailLog, repliesSection } from "@/lib/digest";
 import { emailConfig, recipients } from "@/lib/email/send";
 
 export const dynamic = "force-dynamic";
@@ -24,7 +24,7 @@ export async function GET(req: Request) {
   if (!DATE.test(date)) return NextResponse.json({ error: "invalid date" }, { status: 400 });
   if (url.searchParams.get("preview")) {
     const col = await dailyCollection(date);
-    const r = renderEmail({ kind: col.concepts.length ? "daily" : "empty", date, baseUrl: baseUrl(), concepts: col.concepts, complete: col.complete, totalForDay: col.concepts.length });
+    const r = renderEmail({ kind: col.concepts.length ? "daily" : "empty", date, baseUrl: baseUrl(), concepts: col.concepts, complete: col.complete, totalForDay: col.concepts.length, replies: await repliesSection(date) });
     if (url.searchParams.get("format") === "text") {
       return new NextResponse(`Subject: ${r.subject}\n\n${r.text}`, { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
     }

@@ -41,12 +41,15 @@ export async function POST(req: Request) {
   const internalId = found[0].id;
 
   const rows = await q<{ reactions: string[]; comment: string; score: number | null; updated_at: string }>(
-    `INSERT INTO feedback (concept_id, reviewer, reactions, reaction, comment, score)
-     VALUES ($1, $2, COALESCE($3::text[], '{}'), ($3::text[])[1], COALESCE($4, ''), $7::smallint)
+    `INSERT INTO feedback (concept_id, reviewer, reactions, reaction, comment, score, comment_updated_at)
+     VALUES ($1, $2, COALESCE($3::text[], '{}'), ($3::text[])[1], COALESCE($4, ''), $7::smallint,
+             CASE WHEN COALESCE($4, '') <> '' THEN now() END)
      ON CONFLICT (concept_id, reviewer) DO UPDATE SET
        reactions = CASE WHEN $5 THEN EXCLUDED.reactions ELSE feedback.reactions END,
        reaction  = CASE WHEN $5 THEN EXCLUDED.reaction ELSE feedback.reaction END,
        comment   = CASE WHEN $6 THEN EXCLUDED.comment ELSE feedback.comment END,
+       comment_updated_at = CASE WHEN $6 AND EXCLUDED.comment IS DISTINCT FROM feedback.comment THEN now()
+                                 ELSE feedback.comment_updated_at END,
        score     = CASE WHEN $8 THEN EXCLUDED.score ELSE feedback.score END,
        updated_at = now()
      RETURNING reactions, comment, score, updated_at`,
@@ -71,7 +74,10 @@ export async function GET(req: Request) {
   const rows = await q<Record<string, unknown>>(
     `SELECT c.id AS concept_id, c.public_id, c.ads_id, c.title, to_char(c.concept_date,'YYYY-MM-DD') AS concept_date,
             c.category, c.bold_swing, c.ip_backed, c.author,
-            f.reviewer, f.reactions, f.score, f.comment, f.created_at, f.updated_at
+            f.reviewer, f.reactions, f.score, f.comment, f.created_at, f.updated_at,
+            COALESCE((SELECT json_agg(json_build_object('id', r.id, 'author', r.author, 'body_md', r.body_md,
+                        'comment_seen', r.comment_seen, 'created_at', r.created_at, 'updated_at', r.updated_at) ORDER BY r.created_at)
+                      FROM feedback_replies r WHERE r.concept_id = f.concept_id AND r.reviewer = f.reviewer), '[]') AS replies
      FROM feedback f JOIN concepts c ON c.id = f.concept_id
      WHERE f.reviewer = ANY($1) AND (cardinality(f.reactions) > 0 OR f.comment <> '' OR f.score IS NOT NULL)
        AND ($2::timestamptz IS NULL OR f.updated_at >= $2::timestamptz)

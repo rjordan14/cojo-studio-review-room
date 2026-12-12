@@ -3,6 +3,9 @@ import { q } from "@/lib/db";
 import { dailyCollection, type CollectionConcept } from "@/lib/collection";
 import { renderEmail, type EmailKind, type RenderedEmail } from "@/lib/email/render";
 import { recipients, sendEmail } from "@/lib/email/send";
+import { repliesSince, waitingQuestionCount } from "@/lib/replies";
+import { nameOf } from "@/lib/reviewers";
+import type { RepliesSection } from "@/lib/email/render";
 
 // Decides when the daily email goes out and makes sure each email is sent
 // exactly once.
@@ -99,6 +102,7 @@ export async function deliverDigest(opts: {
     concepts: items,
     complete: col.complete,
     totalForDay: col.concepts.length,
+    replies: kind === "update" ? undefined : await repliesSection(date),
   });
   const to = recipients();
   const summary = { ...base, kind: logKind, concepts: items.length, public_ids: items.map((c) => c.public_id) };
@@ -128,6 +132,26 @@ export async function deliverDigest(opts: {
     const error = (e as Error).message.slice(0, 2000);
     await q(`UPDATE email_log SET status = 'failed', error = $2, finished_at = now() WHERE id = $1`, [id, error]);
     return { ...summary, action: "failed", error };
+  }
+}
+
+// Replies posted since the previous day's briefing went out (or in the last
+// 24 hours if there was none), and how many questions are still waiting.
+// Best effort: a problem here never stops the daily email.
+export async function repliesSection(date: string): Promise<RepliesSection | undefined> {
+  try {
+    const last = await q<{ t: string | null }>(
+      `SELECT max(created_at) AS t FROM email_log WHERE status = 'sent' AND kind IN ('daily','empty') AND digest_date < $1`,
+      [date],
+    );
+    const since = last[0]?.t || new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+    const [items, waitingQuestions] = await Promise.all([repliesSince(since), waitingQuestionCount()]);
+    return {
+      items: items.map((r) => ({ public_id: r.public_id, title: r.title, author: r.author, reviewer_name: nameOf(r.reviewer) })),
+      waitingQuestions,
+    };
+  } catch {
+    return undefined;
   }
 }
 
