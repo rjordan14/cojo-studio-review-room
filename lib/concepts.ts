@@ -37,6 +37,7 @@ export type Concept = {
   feedback: Feedback[];
   replies: Reply[];
   followups: FollowUp[];
+  voices: { id: string; reviewer: string; duration_ms: number; created_at: string }[];
 };
 
 // Concept columns safe to send to a reviewer's browser. Authorship (author,
@@ -51,13 +52,16 @@ const FB_AGG = `COALESCE(json_agg(json_build_object('reviewer', f.reviewer, 'rea
   'comment', f.comment, 'created_at', f.created_at, 'updated_at', f.updated_at))
   FILTER (WHERE f.reviewer IS NOT NULL), '[]') AS feedback`;
 
-// Replies from the AI partners to the notes of the reviewers in param.
+// Replies from the AI partners to the notes of the reviewers in param, their
+// follow-ups, and their voice notes (never the audio itself).
 function repliesAgg(param: string) {
   return `COALESCE((SELECT json_agg(json_build_object('id', r.id, 'reviewer', r.reviewer, 'author', r.author, 'body_md', r.body_md,
     'comment_seen', r.comment_seen, 'created_at', r.created_at, 'updated_at', r.updated_at) ORDER BY r.created_at)
     FROM feedback_replies r WHERE r.concept_id = c.id AND r.reviewer = ANY(${param})), '[]') AS replies,
   COALESCE((SELECT json_agg(json_build_object('id', m.id::text, 'reviewer', m.reviewer, 'body', m.body, 'created_at', m.created_at)
-    ORDER BY m.created_at) FROM feedback_followups m WHERE m.concept_id = c.id AND m.reviewer = ANY(${param})), '[]') AS followups`;
+    ORDER BY m.created_at) FROM feedback_followups m WHERE m.concept_id = c.id AND m.reviewer = ANY(${param})), '[]') AS followups,
+  COALESCE((SELECT json_agg(json_build_object('id', v.id, 'reviewer', v.reviewer, 'duration_ms', v.duration_ms, 'created_at', v.created_at)
+    ORDER BY v.created_at) FROM voice_notes v WHERE v.concept_id = c.id AND v.reviewer = ANY(${param})), '[]') AS voices`;
 }
 
 export function todayCT(): string {

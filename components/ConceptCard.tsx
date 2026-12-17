@@ -30,6 +30,11 @@ function threadFor(c: Concept, email: string, meEmail: string): ThreadItem[] {
   return [...replies, ...ups].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
 }
 
+// Only what the player needs: no emails in the page.
+function voicesFor(c: Concept, email: string) {
+  return (c.voices || []).filter((v) => v.reviewer === email).map(({ id, duration_ms, created_at }) => ({ id, duration_ms, created_at }));
+}
+
 // The concept as plain Markdown for the "Discuss with…" buttons (without the
 // labels that would reveal which AI wrote it).
 function conceptForChat(c: Concept): string {
@@ -47,7 +52,7 @@ export default function ConceptCard({ c, me, open = false, showDate = false }: {
   const mine = myFeedback(c, me);
   const others = peersOf(me).map((p) => {
     const f = c.feedback.find((x) => x.reviewer === p.email);
-    return { name: nameOf(p.email), reactions: f?.reactions ?? [], comment: f?.comment ?? "", score: f?.score ?? null, replies: threadFor(c, p.email, me.email) };
+    return { name: nameOf(p.email), reactions: f?.reactions ?? [], comment: f?.comment ?? "", score: f?.score ?? null, replies: threadFor(c, p.email, me.email), voices: voicesFor(c, p.email) };
   });
   const reviewed = isReviewed(c, me);
   return (
@@ -74,6 +79,7 @@ export default function ConceptCard({ c, me, open = false, showDate = false }: {
         initial={{ reactions: mine?.reactions ?? [], comment: mine?.comment ?? "", score: mine?.score ?? null }}
         others={others}
         replies={threadFor(c, me.email, me.email)}
+        voices={voicesFor(c, me.email)}
         meName={me.name}
         conceptText={conceptForChat(c)}
       />

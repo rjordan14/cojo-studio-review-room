@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import VoiceRecorder, { VoiceList, type Voice } from "@/components/VoiceNote";
 import { SCORE_ANCHORS, scoreMeaning } from "@/lib/scale";
 
 const REACTIONS = [
@@ -15,7 +16,7 @@ type Mine = { reactions: string[]; comment: string; score: number | null };
 // One message under a note: an AI reply ("ai", with server-rendered safe
 // HTML) or the reviewer's follow-up ("reviewer", plain text).
 export type ThreadItem = { id: string; kind: "ai" | "reviewer"; name: string; html?: string; md: string; commentSeen?: string; at: string };
-type Other = { name: string; reactions: string[]; comment: string; score: number | null; replies: ThreadItem[] };
+type Other = { name: string; reactions: string[]; comment: string; score: number | null; replies: ThreadItem[]; voices: Voice[] };
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-US", { timeZone: "America/Chicago", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
@@ -175,6 +176,7 @@ export default function FeedbackPanel({
   initial,
   others,
   replies = [],
+  voices: initialVoices = [],
   meName = "",
   conceptText = "",
   onReviewedChange,
@@ -184,6 +186,7 @@ export default function FeedbackPanel({
   initial: Mine;
   others: Other[];
   replies?: ThreadItem[];
+  voices?: Voice[];
   meName?: string;
   conceptText?: string;
   onReviewedChange?: (reviewed: boolean) => void;
@@ -195,7 +198,9 @@ export default function FeedbackPanel({
   const [saveCount, setSaveCount] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [thread, setThread] = useState<ThreadItem[]>(replies);
+  const [voices, setVoices] = useState<Voice[]>(initialVoices);
   const savedComment = useRef(initial.comment);
+  const latestComment = useRef(initial.comment);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const reviewed = reactions.length > 0 || comment.trim().length > 0 || score !== null;
 
@@ -234,11 +239,28 @@ export default function FeedbackPanel({
 
   function onComment(v: string) {
     setComment(v);
+    latestComment.current = v;
     setStatus("idle");
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       if (v !== savedComment.current) void save({ comment: v });
     }, 900);
+  }
+
+  // What was said in a voice note goes at the end of the written note.
+  function addSpoken(text: string) {
+    if (timer.current) clearTimeout(timer.current);
+    const next = [latestComment.current.trimEnd(), text].filter(Boolean).join("\n\n");
+    setComment(next);
+    latestComment.current = next;
+    void save({ comment: next });
+  }
+
+  async function deleteVoice(id: string) {
+    if (!window.confirm("Delete this recording? Your written note stays.")) return;
+    const res = await fetch(`/api/voice/${id}`, { method: "DELETE" }).catch(() => null);
+    if (res?.ok || res?.status === 404) setVoices((l) => l.filter((v) => v.id !== id));
+    else window.alert("Couldn’t delete the recording. Try again.");
   }
 
   function flush() {
@@ -255,7 +277,7 @@ export default function FeedbackPanel({
     return () => window.removeEventListener("beforeunload", h);
   }, [comment]);
 
-  const submittedOthers = others.filter((o) => o.reactions.length || o.comment.trim() || o.score !== null);
+  const submittedOthers = others.filter((o) => o.reactions.length || o.comment.trim() || o.score !== null || o.voices.length);
   const showOthers = reviewed || revealed;
 
   // What the "Discuss with…" buttons copy: the concept, your feedback and
@@ -341,6 +363,8 @@ export default function FeedbackPanel({
         onChange={(e) => onComment(e.target.value)}
         onBlur={flush}
       />
+      <VoiceRecorder conceptId={conceptId} onSaved={(v) => setVoices((l) => [...l, v])} onText={addSpoken} />
+      <VoiceList items={voices} onDelete={deleteVoice} />
       <div className={`status ${status}`} role="status" aria-live="polite">
         {statusText && <span className="status-pill" key={`${status}-${saveCount}`}>{statusText}</span>}
         {status === "error" && (
@@ -378,6 +402,7 @@ export default function FeedbackPanel({
                     </span>
                   )}
                   {o.comment.trim() && <p className="c">{o.comment}</p>}
+                  <VoiceList items={o.voices} />
                   <Thread items={o.replies} current={o.comment} whose={`${o.name}’s`} />
                 </div>
               );

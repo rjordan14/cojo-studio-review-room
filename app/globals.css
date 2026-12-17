@@ -261,3 +261,18 @@ textarea.composer-box { min-height: 64px; margin-top: 0; }
 .discuss-fallback textarea { width: 100%; min-height: 120px; margin-top: 6px; font: inherit; font-size: 13px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
 .btn.small { font-size: 14px; padding: 7px 14px; }
 .btn:disabled { opacity: .45; cursor: default; }
+
+/* ---------- Voice notes ---------- */
+.voice { margin-top: 10px; }
+.voice-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.voice-stop { background: var(--accent); }
+.voice-time { font-size: 14px; font-variant-numeric: tabular-nums; color: var(--muted); display: inline-flex; align-items: center; gap: 7px; }
+.voice-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+.voice-del { background: none; border: 0; padding: 8px 4px; font: inherit; font-size: 13px; color: var(--muted); text-decoration: underline; cursor: pointer; }
+.voice-live { margin: 10px 0 0; font-size: 15px; color: var(--muted); font-style: italic; }
+.voice-msg { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
+.voice-msg:empty { display: none; }
+.voices { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.voices li { display: flex; align-items: center; gap: 10px; }
+.voices audio { flex: 1; width: 0; min-width: 130px; height: 36px; max-width: 420px; }
+.voice-len { font-size: 13px; color: var(--muted); white-space: nowrap; }

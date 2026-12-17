@@ -164,3 +164,19 @@ CREATE TABLE IF NOT EXISTS feedback_followups (
   created_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS feedback_followups_thread_idx ON feedback_followups (concept_id, reviewer, created_at)
+;
+
+-- v8: voice notes. The recording is kept so it can be played back; what was
+-- said is added to the reviewer's written note, which is what the AI partners
+-- read. Audio is stored here (about 240 KB a minute), capped per recording.
+CREATE TABLE IF NOT EXISTS voice_notes (
+  id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  concept_id   text NOT NULL REFERENCES concepts(id) ON DELETE RESTRICT,
+  reviewer     text NOT NULL,                  -- who recorded it (email, lower case)
+  mime         text NOT NULL,                  -- 'audio/webm' | 'audio/mp4' | 'audio/ogg'
+  duration_ms  integer NOT NULL DEFAULT 0,
+  transcript   text NOT NULL DEFAULT '',       -- as the browser heard it, before any edits
+  audio        bytea NOT NULL,
+  created_at   timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS voice_notes_concept_idx ON voice_notes (concept_id, reviewer, created_at)

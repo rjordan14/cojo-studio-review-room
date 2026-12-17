@@ -162,6 +162,29 @@ if (pubToken) {
 ok((await fetch(base + "/api/thread", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conceptId: c1, body: "x" }) })).status === 401, "anonymous follow-up refused");
 ok((await req(A, "/api/thread", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ conceptId: c1, body: "e2e follow-up" }) })).status === 409, "follow-up refused before any reply");
 
+// Voice notes: own or peer playback, owner-only delete, byte ranges.
+const voiceForm = (type = "audio/webm") => {
+  const f = new FormData();
+  f.set("conceptId", c1);
+  f.set("audio", new Blob([new Uint8Array(1000).map((_, i) => i % 251)], { type }), "v");
+  f.set("durationMs", "4200");
+  f.set("transcript", "e2e voice");
+  return f;
+};
+ok((await fetch(base + "/api/voice", { method: "POST", body: voiceForm() })).status === 401, "anonymous voice note refused");
+ok((await req(A, "/api/voice", { method: "POST", body: voiceForm("text/html") })).status === 415, "non-audio upload refused");
+const vr = await req(A, "/api/voice", { method: "POST", body: voiceForm() });
+const vid = (await vr.json()).voice?.id;
+ok(vr.ok && vid, "A saves a voice note");
+ok((await fetch(`${base}/api/voice/${vid}`)).status === 401, "anonymous playback refused");
+const whole = await req(B, `/api/voice/${vid}`);
+ok(whole.ok && (await whole.arrayBuffer()).byteLength === 1000, "B can play A's voice note");
+const part = await req(A, `/api/voice/${vid}`, { headers: { range: "bytes=0-1" } });
+ok(part.status === 206 && part.headers.get("content-range") === "bytes 0-1/1000", "playback supports byte ranges");
+ok((await text(A, "/day/2026-12-02")).includes(vid), "voice note is listed after reload");
+ok((await req(B, `/api/voice/${vid}`, { method: "DELETE" })).status === 404, "B cannot delete A's voice note");
+ok((await req(A, `/api/voice/${vid}`, { method: "DELETE" })).ok, "A deletes their voice note");
+
 // Cleanup: clear everything the test reviewers set.
 for (const [jar, c] of [[A, c1], [A, c2], [B, c1], [B, c2], [B, c3]]) await save(jar, { conceptId: c, reactions: [], comment: "" });
 ok((await count(A, "comments=1")) === 0, "cleanup cleared test comments");
